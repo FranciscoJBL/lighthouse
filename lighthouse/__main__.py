@@ -5,7 +5,9 @@ import sys
 import subprocess
 from datetime import datetime
 from pathlib import Path
-from .config import MODES
+from . import __version__
+from .config import MODES, Exhausted
+from .onboarding import ask, configure, install_skill, resource
 from .engine import Research
 from .study import Programs
 from .paper import manuscript, pull_request
@@ -17,14 +19,31 @@ def read(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="lighthouse", description="Research with executable certificates")
+    parser = argparse.ArgumentParser(prog="lighthouse", description="Build or investigate with executable certificates")
+    parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(required=True, dest="command")
     watch = sub.add_parser("watch", help="Watch live events on a private loopback URL")
     watch.add_argument("directory", help="Run output directory. It may not exist yet.")
     watch.add_argument("--port", type=int, default=0, help="Local port, selected automatically by default")
-    run = sub.add_parser("run", help="Solve a problem")
-    run.add_argument("problem")
-    run.add_argument("--config", required=True)
+    demo = sub.add_parser("demo", help="Build and replay the bundled census study offline")
+    demo.add_argument("--out", help="New output directory")
+    demo.add_argument("--quiet", action="store_true")
+    skill = sub.add_parser("skill", help="Install the shared instructions into a workspace")
+    skill.add_argument("--install", required=True, metavar="DIRECTORY")
+    quota = sub.add_parser("quota", help="Read account limits without starting a model turn")
+    quota.add_argument("provider", choices=["codex", "claude"])
+    quota.add_argument("--capture", action="store_true", help="Read Claude Code status line JSON from stdin")
+    run = sub.add_parser("run", help="Solve from JSON or a goal and success criterion")
+    source = run.add_mutually_exclusive_group()
+    source.add_argument("problem", nargs="?")
+    source.add_argument("--goal", help="Problem in plain language")
+    run.add_argument("--success", help="What would count as success?")
+    run.add_argument("--config", help="Private provider configuration")
+    run.add_argument("--provider", choices=["codex", "claude"], help="Use your local CLI subscription")
+    budget = run.add_mutually_exclusive_group()
+    budget.add_argument("--plan-percent", type=float, help="Run allowance in observed percentage points")
+    budget.add_argument("--calls-only", action="store_true", help="Explicitly skip percentage tracking")
+    run.add_argument("--max-tokens", type=int, help="Shared token budget")
     study = sub.add_parser("study", help="Run trusted research programs in a supplied directory")
     study.add_argument("directory")
     for command in (run, study):
@@ -54,8 +73,53 @@ def main():
         cmd.add_argument("directory")
         if mode == "pin":
             cmd.add_argument("destination")
-    args = parser.parse_args()
+    args = parser.parse_args(None if len(sys.argv) > 1 else ["demo"])
     try:
+        if args.command == "skill":
+            print(json.dumps(install_skill(args.install), indent=2))
+            return 0
+        if args.command == "quota":
+            from .quota import save_claude, snapshot
+            import time
+            if args.capture:
+                if args.provider != "claude":
+                    parser.error("--capture expects Claude Code status line input")
+                path = Path.home() / ".lighthouse/claude-quota.json"
+                windows = save_claude(json.load(sys.stdin), path, time.time())
+                print(" · ".join(f"{k} {v['percent']}%" for k, v in windows.items()) or "Quota unavailable")
+            else:
+                windows = snapshot(args.provider)
+                if not windows or any(v["reset"] <= time.time() for v in windows.values()):
+                    raise RuntimeError("Missing or expired quota")
+                print(json.dumps(windows, indent=2))
+            return 0
+        if args.command == "demo":
+            directory = resource("census")
+            problem = read(directory / "problem.json")
+            programs = Programs(directory)
+            out = Path(args.out or datetime.now().strftime("runs/census-%Y%m%d-%H%M%S-%f"))
+            engine = Research(programs.settings(), agents=programs, output=out)
+            result = asyncio.run(engine.run(problem))
+            if result["status"] != "verified":
+                raise RuntimeError(result["root"]["reason"])
+            answer = replay(problem, out)["answer"]
+            names = [problem["data"]["names"][i] for i in answer["rank"][:2]]
+            (out / "problem.json").write_text(json.dumps(problem, ensure_ascii=False, indent=2), encoding="utf-8")
+            if sys.stdout.isatty() and not args.quiet:
+                print(f"Lighthouse · Verified and replayed\n\n{problem['problem']}\n"
+                      f"{' and '.join(names)} exceed half by {answer['margin']:,} people.\n"
+                      f"{result['usage']['subagents']} local roles · 0 model calls\n\n"
+                      f"Report    {out.resolve() / 'report.html'}\n"
+                      f"Monitor   {out.resolve() / '.lighthouse/monitor.html'}")
+            else:
+                print(json.dumps({"status": "verified", "replayed": True, "study": problem["problem"],
+                                  "leading_pair": names, "margin_above_half": answer["margin"],
+                                  "usage": result["usage"], "report": str(out / "report.html"),
+                                  "monitor": str(out / ".lighthouse/monitor.html")}, ensure_ascii=False, indent=2))
+            if not args.quiet:
+                print("Next, use lighthouse run for your own goal or lighthouse --help for all commands.",
+                      file=sys.stderr)
+            return 0
         if args.command == "watch":
             from .watch import watch as serve_monitor
             serve_monitor(args.directory, args.port)
@@ -75,7 +139,13 @@ def main():
                 sys.stdout.buffer.write(body.encode("utf-8"))
             return 0
         local = args.command == "study"
-        problem = read(Path(args.directory) / "problem.json" if local else args.problem)
+        if args.command == "run" and args.problem is None:
+            problem = {"problem": args.goal or ask("What should Lighthouse solve?", "--goal"),
+                       "success": args.success or ask("What would count as success?", "--success")}
+        else:
+            if args.command == "run" and args.success is not None:
+                parser.error("Use --success with --goal, not a problem file")
+            problem = read(Path(args.directory) / "problem.json" if local else args.problem)
         if args.command == "replay":
             summary = replay(problem, args.directory)
         elif args.command == "pin":
@@ -84,7 +154,7 @@ def main():
         else:
             out = Path(args.out or datetime.now().strftime("runs/%Y%m%d-%H%M%S-%f"))
             programs = Programs(args.directory, args.mode or "build") if local else None
-            settings = programs.settings() if local else read(args.config)
+            settings = programs.settings() if local else configure(args, read(args.config) if args.config else {})
             if args.web_config:
                 settings["web"] = read(args.web_config)
             if args.trace:
@@ -100,15 +170,19 @@ def main():
             engine = Research(settings, agents=programs, output=out, progress=None if args.quiet else log,
                               reuse=args.reuse, regressions=args.regressions_from, dispute=args.dispute)
             report = asyncio.run(engine.run(problem))
+            if args.command == "run" and args.problem is None:
+                (out / "problem.json").write_text(json.dumps(problem, ensure_ascii=False, indent=2), encoding="utf-8")
             summary = {"mode": report["mode"], "status": report["status"], "reason": report["root"]["reason"],
                        "answer": report["root"].get("answer"), "usage": report["usage"],
                        "claims": report["root"]["claims"], "regressions": str(out / "regressions.json"),
                        "monitor": str(out / ".lighthouse/monitor.html"), "tree": str(out / "tree.json"),
                        "report": str(out / "report.html"), "tasks": str(out / "tasks/REPORT.md")}
+            if args.command == "run" and args.problem is None:
+                summary["problem"] = str(out / "problem.json")
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return {"verified": 0, "conditional": 2, "unverifiable": 3, "failed": 4,
                 "exhausted": 5, "error": 6}.get(summary.get("status"), 0)
-    except (OSError, subprocess.CalledProcessError, ValueError, RuntimeError, KeyError, TypeError, IndexError, SyntaxError, RecursionError) as exc:
+    except (Exhausted, OSError, subprocess.CalledProcessError, ValueError, RuntimeError, KeyError, TypeError, AttributeError, IndexError, SyntaxError, RecursionError) as exc:
         print(f"Error · {exc}", file=sys.stderr)
         return 6
 

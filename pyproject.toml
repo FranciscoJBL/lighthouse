@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lighthouse-research"
-version = "0.6.0"
+version = "0.7.0"
 description = "Recursive research with executable certificates"
 requires-python = ">=3.11"
 readme = "README.md"
@@ -15,7 +15,13 @@ dependencies = []
 lighthouse = "lighthouse.__main__:main"
 
 [tool.setuptools]
-packages = ["lighthouse"]
+packages = ["lighthouse", "lighthouse.census", "lighthouse.agent_skill"]
+
+[tool.setuptools.package-dir]
+"lighthouse.census" = "problems/census-coverage"
+"lighthouse.agent_skill" = ".agents/skills/lighthouse"
 
 [tool.setuptools.package-data]
 lighthouse = ["monitor.html"]
+"lighthouse.census" = ["problem.json"]
+"lighthouse.agent_skill" = ["SKILL.md"]

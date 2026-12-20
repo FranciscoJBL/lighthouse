@@ -6,6 +6,41 @@ Lighthouse builds verifiable deliverables and investigates questions through suc
 
 [Architecture](docs/architecture.md) · [Live monitor](docs/observability.md) · [Submit a study](CONTRIBUTING.md) · [Research proposals](https://github.com/FranciscoJBL/lighthouse/pulls?q=is%3Apr+is%3Aopen) · [Accepted studies](problems/README.md)
 
+## First run
+
+From a trusted checkout with Python 3.11 or later, run one command.
+
+```sh
+python -m lighthouse
+```
+
+The built-in demo computes the Chilean census result, runs independent checks and replays the certificate. It prints the leading pair of regions and links to a local HTML report and monitor. No API key or model call is needed.
+
+To use the command from any directory, install the package in an active virtual environment.
+
+```sh
+python -m pip install .
+lighthouse
+```
+
+Without a checkout, use `python -m pip install git+https://github.com/FranciscoJBL/lighthouse.git` for the current main branch. A full clone is still needed for repository evaluation and contributions.
+
+For your own task, run **`lighthouse run`** or **`lighthouse run --mode research`**. Answer the prompts for the problem, success criterion, authorized provider and budget. You can pass those fields explicitly. The orchestrator chooses the plan, dependencies and local limits within the shared ceilings.
+
+### Use a subscription
+
+Read [plan setup and measurement limits](docs/subscriptions.md) before sending private data or spending quota. Inspect your local CLI with `lighthouse quota codex` or `lighthouse quota claude`. Claude Code needs a status line reading. This example tests the zero-spend boundary and exits with status 5.
+
+```sh
+lighthouse run --goal "Find a minimum cover" --success "Certify minimality" --provider codex --plan-percent 0
+```
+
+A positive limit uses percentage points of observed account change across the whole task tree. A running call can overshoot. For an explicit call-only policy use `--calls-only --max-subagents N`. There is no automatic fallback to API billing.
+
+### Bring an assistant
+
+The checkout includes one Lighthouse workflow for [Codex and Gemini CLI](.agents/skills/lighthouse/SKILL.md) and [Claude Code](.claude/skills/lighthouse/SKILL.md). In another trusted workspace run `lighthouse skill --install .` from its root to copy the same instructions. Existing edits are preserved. Ask the assistant to use Lighthouse to verify a goal under your budget. Gemini can coordinate local studies or an approved API. Subscription accounting currently covers Codex and Claude Code.
+
 ## How agents coordinate
 
 Lighthouse favors [simple rules that leave room for different strategies](docs/coordination.md). A confirmed counterexample challenges later criteria. A parent protects its closing budget before delegating. Agents can suggest a competing method for an existing retry. Matching tasks share verified witnesses, with a fresh check and review at each use. A certificate applies to the encoded solution. The report gives predictions, prior literature and assumptions their own evidence.
@@ -90,7 +125,7 @@ Provide a JSON object containing `problem`, `success` and optional `data`. Use a
 
 | Limit | Default | Unit |
 |---|---:|---|
-| max_tokens | 32,000 | Shared input and output allowance per chat run |
+| max_tokens | 32,000 | Shared input and output allowance per API or plan run |
 | max_output_tokens | 1,024 | Requested output ceiling per call |
 | max_subagents | 48 | All role invocations including retries |
 | max_subdivisions | 12 | Ordinary parent-child edges across the tree |
