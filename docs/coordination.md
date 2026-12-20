@@ -20,9 +20,9 @@ If a judgment looks wrong, pass `--dispute ID` with the import. When that candid
 
 ## B. Delegate only the surplus
 
-The planner receives `delegation` with the closing call count (`finish`), minimum calls per child (`per_child`), an upper bound on the number of children (`affordable`) and a token hold for the parent (`parent_tokens`). The planner may propose a leaf. The engine checks the complete plan again before starting any child.
+The planner receives `delegation` with the closing call count (`finish`), reserved calls per child (`per_child`), an upper bound on the number of children (`affordable`) and a token hold for the parent (`parent_tokens`). The planner may propose a leaf. The engine checks the complete plan again before starting any child.
 
-| Work remaining | Minimum role invocations |
+| Work remaining | Calls reserved for separate replies |
 | --- | ---: |
 | Ordinary child with a proposed contract, including its hypothesis | 7 |
 | Formalization child | Ordinary child plus 2 for checking the target |
@@ -32,7 +32,7 @@ The planner receives `delegation` with the closing call count (`finish`), minimu
 
 A research task that has already spent five of 48 calls can allocate at most five ordinary children. Six would require 42 calls plus two for the parent, exceeding the 43 that remain. Admission assumes fresh work. It does not bank hypothetical savings from reuse. The group is rejected as exhausted when a local cap or the shared limit is insufficient. The engine never silently drops required dependencies.
 
-Each active sibling has a protected minimum. Everyone can use the remaining surplus within their own caps. A call consumes its branch's reservation first. Reservations are released when the group exits, including on failure. Reservations never count as spent calls.
+Each active sibling has a protected minimum. Everyone can use the remaining surplus within their own caps. A call consumes its branch's reservation first. Reservations are released when the group exits, including on failure. Reservations never count as spent calls. A [shared response](protocol.md#sharing-responsibilities) can save a call. Admission assumes separate replies because a provider may decline the extra responsibility.
 
 For the built-in chat client, the parent also protects the serialized part of its closing requests already known at delegation, including instructions, the current goal and contract when available, framing and output allowances. Child results, future messages and candidate answers have unknown size. Every actual request still needs admission. A plan can therefore still exhaust its allowance. Custom providers must enforce their own token limits.
 

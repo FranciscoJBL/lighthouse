@@ -88,14 +88,15 @@ def usage_text(usage):
     web = (f"{value('web_searches')} searches via {value('web_provider')}. "
            if usage.get("web_provider") else "")
     reuse = f"{value('reused')} reused certificates. " if "reused" in usage else ""
+    agents = f"{value('agents')} agents · " if "agents" in usage else ""
     if "subscription" in usage:
         sub = usage["subscription"]
         points = sub.get("points")
         change = "unknown" if points is None else f"{points} percentage points"
-        return (web + reuse + f"{value('plan_calls')} subscription calls · {value('total_tokens')} CLI tokens. "
+        return (web + reuse + agents + f"{value('plan_calls')} subscription calls · {value('total_tokens')} CLI tokens. "
                 f"Observed plan consumption was {change}. Account activity can include other sessions. "
                 "Subscription charges and external costs are unknown.")
-    return (web + reuse + f"{value('subagents')} role calls · {value('api_calls')} model API calls · "
+    return (web + reuse + agents + f"{value('subagents')} role calls · {value('api_calls')} model API calls · "
             f"{value('total_tokens')} tokens · estimated USD {value('cost_usd')}. "
             "External tools, subscriptions and editorial work are outside the ledger.")
 
@@ -164,9 +165,10 @@ def record(directory, data, result, notes):
             script = programs.scripts[role]
             link = script.name if script.parent == programs.directory else f"../../marr/examples/{script.name}"
             return f"[{role.capitalize()}]({link})"
+        agent_flag = f'--max-agents {settings["limits"]["max_agents"]} ' if "max_agents" in settings["limits"] else ""
         lines.extend(["", " · ".join(map(source, programs.roles)), "",
                       "Inspect the programs and dependencies before recomputing in a new directory.", "",
-                      "```sh", f"python -m marr study {path} {web_flag}"
+                      "```sh", f"python -m marr study {path} {web_flag}{agent_flag}"
                       f'--max-hypotheses {settings["limits"]["max_hypotheses"]} '
                       f'--max-subagents {settings["limits"]["max_subagents"]} --out runs/{directory.name}', "```"])
     else:

@@ -48,7 +48,9 @@ Traffic is grouped by directed role pair. Select a route to read all matching re
 | Direct notes | Explicit notes delivered to the next matching role within the same trial. |
 | Web search | A submitted query and its results, including failed searches. |
 
-The total counts protocol records. A handoff describes a transfer inside a request. Counting it does not imply another API call. The separate agent-call counter measures invocations. Public progress events and the private conversation journal are distinct.
+The total counts protocol records. A handoff describes a transfer inside a request. Counting it does not imply another API call. The monitor shows distinct agents and calls separately. Public progress events and the private conversation journal are distinct.
+
+In `report.json`, `settings.role_agents` maps roles to assigned identities. `usage.agents` counts identities that actually ran and `usage.subagents` counts invocations. A public `agent` event has a stable `agent_id` and an invocation identifier in `agent`. A `combined` event links a second responsibility to the same invocation. Private messages include the identity associated with their `call` even in metadata mode. Older journals show the call count alone.
 
 ## Protocol for agents
 

@@ -15,7 +15,7 @@ Describe the behavior you want to observe. Check whether the existing rules alre
 ## Work within the delegated role
 
 - Start at step 0. Propose a testable hypothesis at every task boundary, including formalization. Read the previous hypotheses, rejection stages and diagnostics first. Preserve the question and explain how the next test addresses the failure.
-- Keep candidate generation, verification and review separate. A human or agent that constructed a result must not be its sole reviewer.
+- An agent may assume multiple responsibilities unless doing so compromises the independence of a decision. Keep challenge, construction, verification and review independent. A human or agent that constructed a result must not approve it. Respect the run-wide `max_agents` limit and count every actual call against `max_subagents`.
 - A coding assistant may author programs, inspect evidence or draft prose. Disclose what you did. A single chat playing multiple roles is insufficient evidence of independent review.
 - Respect model allowlists and shared budgets. Do not start a paid run or expose source data to an external model without authorization. Never publish credentials, raw private conversations or confidential inputs.
 - Keep both `.marr/` and legacy private traces local. Inspect `tree.json` before sharing. With search enabled, send only public queries, cite retrieved records and follow the [evidence policy](docs/observability.md). A prior solution requires separate review. Never infer consensus from a model's confidence.

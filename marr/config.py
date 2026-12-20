@@ -2,12 +2,29 @@
 
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
+from itertools import chain, combinations
 import math
 import re
 from .kernel import bounded, encode, require
 
 
 ROLES = ("hypothesizer", "director", "planner", "builder", "adversary", "reviewer")
+PAIRS = {"hypothesizer": "director", "planner": "builder"}
+
+
+def assign_agents(models, limit, programs=()):
+    """Prefer separate owners. Share adjacent work first, never a decision about that work."""
+    owners = {r: r for r in programs or ROLES}
+    if not programs:
+        authors = [r for r in ROLES if r not in ("adversary", "reviewer")]
+        for left, right in chain(PAIRS.items(), combinations(authors, 2)):
+            if len(set(owners.values())) <= limit:
+                break
+            if models[left] == models[right]:
+                owners = {r: owners[left] if owner == owners[right] else owner
+                          for r, owner in owners.items()}
+    ids = {owner: f"agent-{i}" for i, owner in enumerate(dict.fromkeys(owners.values()), 1)}
+    return {role: ids[owner] for role, owner in owners.items()}
 
 
 def goal(raw, *, child=False):
@@ -33,12 +50,13 @@ class Limits:
     request_seconds: int = 90
     max_tokens: int = 32000
     max_output_tokens: int = 1024
+    max_agents: int = len(ROLES)
 
     @classmethod
     def parse(cls, raw):
         require(type(raw) is dict and set(raw) <= set(asdict(cls())), "Unknown limit")
         lim = cls(**raw)
-        maxima = (20, 30, 12, 32, 1000, 10000, 64, 120, 1800, 10**9, 10**6)
+        maxima = (20, 30, 12, 32, 1000, 10000, 64, 120, 1800, 10**9, 10**6, 10000)
         for (k, v), top in zip(asdict(lim).items(), maxima):
             minimum = 1 if k in ("max_hypotheses", "max_parallel", "verify_seconds", "request_seconds", "max_output_tokens") else 0
             require(type(v) is int and minimum <= v <= top, f"{k} out of range [{minimum}, {top}]")
