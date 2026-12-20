@@ -6,7 +6,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 from . import __version__
-from .config import MODES, Exhausted
+from .config import Exhausted
 from .onboarding import ask, configure, install_skill, resource
 from .engine import Research
 from .study import Programs
@@ -19,13 +19,13 @@ def read(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="lighthouse", description="Build or investigate with executable certificates")
+    parser = argparse.ArgumentParser(prog="lighthouse", description="Investigate hypotheses with executable certificates")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(required=True, dest="command")
     watch = sub.add_parser("watch", help="Watch live events on a private loopback URL")
     watch.add_argument("directory", help="Run output directory. It may not exist yet.")
     watch.add_argument("--port", type=int, default=0, help="Local port, selected automatically by default")
-    demo = sub.add_parser("demo", help="Build and replay the bundled census study offline")
+    demo = sub.add_parser("demo", help="Test a census hypothesis and replay the result offline")
     demo.add_argument("--out", help="New output directory")
     demo.add_argument("--quiet", action="store_true")
     skill = sub.add_parser("skill", help="Install the shared instructions into a workspace")
@@ -33,7 +33,7 @@ def main():
     quota = sub.add_parser("quota", help="Read account limits without starting a model turn")
     quota.add_argument("provider", choices=["codex", "claude"])
     quota.add_argument("--capture", action="store_true", help="Read Claude Code status line JSON from stdin")
-    run = sub.add_parser("run", help="Solve from JSON or a goal and success criterion")
+    run = sub.add_parser("run", help="Investigate a question from JSON or plain language")
     source = run.add_mutually_exclusive_group()
     source.add_argument("problem", nargs="?")
     source.add_argument("--goal", help="Problem in plain language")
@@ -47,7 +47,7 @@ def main():
     study = sub.add_parser("study", help="Run trusted research programs in a supplied directory")
     study.add_argument("directory")
     for command in (run, study):
-        command.add_argument("--mode", choices=MODES, help="Override the mode (default build)")
+        command.add_argument("--mode", choices=("research",), help=argparse.SUPPRESS)
         command.add_argument("--max-hypotheses", type=int, help="Maximum proposals per research task")
         command.add_argument("--max-subagents", type=int, help="Shared role invocation ceiling")
         command.add_argument("--web-config", help="Opt into a bounded web search policy from a JSON file")
@@ -103,16 +103,20 @@ def main():
             if result["status"] != "verified":
                 raise RuntimeError(result["root"]["reason"])
             answer = replay(problem, out)["answer"]
+            trial = result["root"]
             names = [problem["data"]["names"][i] for i in answer["rank"][:2]]
             (out / "problem.json").write_text(json.dumps(problem, ensure_ascii=False, indent=2), encoding="utf-8")
             if sys.stdout.isatty() and not args.quiet:
                 print(f"Lighthouse · Verified and replayed\n\n{problem['problem']}\n"
+                      f"Hypothesis · {trial['hypothesis']}\n"
+                      f"Prediction · {trial['claims']['hypothesis'].replace('_', ' ')}\n"
                       f"{' and '.join(names)} exceed half by {answer['margin']:,} people.\n"
                       f"{result['usage']['subagents']} local roles · 0 model calls\n\n"
                       f"Report    {out.resolve() / 'report.html'}\n"
                       f"Monitor   {out.resolve() / '.lighthouse/monitor.html'}")
             else:
                 print(json.dumps({"status": "verified", "replayed": True, "study": problem["problem"],
+                                  "hypothesis": trial["hypothesis"], "test": trial["test"], "claims": trial["claims"],
                                   "leading_pair": names, "margin_above_half": answer["margin"],
                                   "usage": result["usage"], "report": str(out / "report.html"),
                                   "monitor": str(out / ".lighthouse/monitor.html")}, ensure_ascii=False, indent=2))
@@ -140,7 +144,7 @@ def main():
             return 0
         local = args.command == "study"
         if args.command == "run" and args.problem is None:
-            problem = {"problem": args.goal or ask("What should Lighthouse solve?", "--goal"),
+            problem = {"problem": args.goal or ask("What question should Lighthouse investigate?", "--goal"),
                        "success": args.success or ask("What would count as success?", "--success")}
         else:
             if args.command == "run" and args.success is not None:
@@ -153,14 +157,12 @@ def main():
             summary = {"exported": args.destination, "notice": "Review this contract before using it as a criterion."}
         else:
             out = Path(args.out or datetime.now().strftime("runs/%Y%m%d-%H%M%S-%f"))
-            programs = Programs(args.directory, args.mode or "build") if local else None
+            programs = Programs(args.directory) if local else None
             settings = programs.settings() if local else configure(args, read(args.config) if args.config else {})
             if args.web_config:
                 settings["web"] = read(args.web_config)
             if args.trace:
                 settings["trace"] = args.trace
-            if args.mode:
-                settings["mode"] = args.mode
             for key in ("max_hypotheses", "max_subagents"):
                 if getattr(args, key) is not None:
                     settings.setdefault("limits", {})[key] = getattr(args, key)
@@ -174,6 +176,7 @@ def main():
                 (out / "problem.json").write_text(json.dumps(problem, ensure_ascii=False, indent=2), encoding="utf-8")
             summary = {"mode": report["mode"], "status": report["status"], "reason": report["root"]["reason"],
                        "answer": report["root"].get("answer"), "usage": report["usage"],
+                       "hypothesis": report["root"].get("hypothesis"), "test": report["root"].get("test"),
                        "claims": report["root"]["claims"], "regressions": str(out / "regressions.json"),
                        "monitor": str(out / ".lighthouse/monitor.html"), "tree": str(out / "tree.json"),
                        "report": str(out / "report.html"), "tasks": str(out / "tasks/REPORT.md")}

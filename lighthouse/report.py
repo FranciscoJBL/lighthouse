@@ -3,6 +3,8 @@
 import json
 from html import escape
 
+from . import __version__
+
 LABEL = {"verified": "Verified", "conditional": "Conditional",
          "unverifiable": "Unverifiable", "failed": "Attempts exhausted",
          "exhausted": "Budget exhausted", "error": "Execution error"}
@@ -172,4 +174,4 @@ def html_report(r):
 {branch(n)}<h2>Reproducibility</h2>
 {block("Original problem",code(n["goal"]))}{block("Models and budgets",code(r["settings"]))}
 {block("Event log · "+str(len(r["events"])), "<table>"+rows+"</table>")}
-<footer><span>LIGHTHOUSE 0.7</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""
+<footer><span>LIGHTHOUSE {__version__}</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""

@@ -66,7 +66,6 @@ class ResourceTests(unittest.TestCase):
 
     def test_planner_budget_includes_its_own_invocation(self):
         cfg = read(ROOT / "config/chat.json")
-        cfg["mode"] = "research"
         run = Research(cfg)
         run.scope.reserve("max_subagents", 4)
         node = {"level": 0, "goal": read(STUDY / "problem.json")}
@@ -101,7 +100,7 @@ class CertificateTests(unittest.TestCase):
         self.assertEqual(out["status"], "verified")
         self.assertEqual(out["usage"]["reused"], 1)
         self.assertEqual([e["role"] for e in out["events"] if e["phase"] == "agent"],
-                         ["adversary", "reviewer"])
+                         ["hypothesizer", "adversary", "reviewer"])
         self.assertEqual(out["root"]["reuse"]["run"], out["imports"][0])
         self.assertEqual(replay(self.problem, self.root / "reused")["answer"], out["root"]["answer"])
         tree = read(self.root / "reused/tree.json")
@@ -123,7 +122,7 @@ class CertificateTests(unittest.TestCase):
         self.problem["success"] += " Use the supplied population snapshot."
         result = self.execute("different", reuse=[STUDY / "results"])
         self.assertEqual(result["usage"]["reused"], 0)
-        self.assertEqual(result["usage"]["subagents"], 3)
+        self.assertEqual(result["usage"]["subagents"], 4)
 
     def test_concurrent_consumers_share_only_the_certified_witness(self):
         engine = Research(self.programs.settings(), agents=self.programs)
@@ -164,8 +163,8 @@ class CertificateTests(unittest.TestCase):
         self.assertEqual(first["stage"], "verify")
         self.assertFalse(first["accepted"])
         self.assertTrue(second["accepted"])
-        self.assertEqual(second["strategy"]["sender"], "adversary-1")
-        self.assertEqual(result["usage"]["subagents"], 4)
+        self.assertEqual(second["strategy"]["sender"], "adversary-2")
+        self.assertEqual(result["usage"]["subagents"], 5)
         replay(self.problem, self.root / "repair")
 
     def test_replay_rejects_changed_scope_or_regression_inventory(self):
@@ -175,7 +174,8 @@ class CertificateTests(unittest.TestCase):
         with self.assertRaisesRegex(Invalid, "regression inventory"):
             replay(self.problem, folder)
         (folder / "regressions.json").write_text("[]")
-        result["root"]["claims"]["hypothesis"] = "test_passed"
+        self.assertEqual(result["root"]["claims"]["hypothesis"], "test_passed")
+        result["root"]["claims"]["hypothesis"] = "test_failed"
         (folder / "report.json").write_text(json.dumps(result))
         with self.assertRaisesRegex(Invalid, "Claim scope"):
             replay(self.problem, folder)
@@ -198,11 +198,12 @@ class CertificateTests(unittest.TestCase):
         self.assertEqual(case["target"], target_id(failed["root"]))
         repeat = self.execute("repeat", weak, regressions=[cases])
         self.assertEqual(repeat["status"], "unverifiable")
-        self.assertEqual(repeat["usage"]["subagents"], 0)
+        self.assertEqual(repeat["usage"]["subagents"], 1)
+        self.assertEqual([e["role"] for e in repeat["events"] if e["phase"] == "agent"], ["hypothesizer"])
         self.assertEqual(repeat["root"]["audits"][0]["probes"][0]["regression"], case["id"])
         disputed = self.execute("dispute", weak, regressions=[cases], dispute=[case["id"]])
         self.assertEqual(disputed["status"], "unverifiable")
-        self.assertEqual(disputed["usage"]["subagents"], 1)
+        self.assertEqual(disputed["usage"]["subagents"], 2)
         fixed = self.execute("fixed", regressions=[cases])
         self.assertEqual(fixed["status"], "verified")
         self.assertFalse(fixed["root"]["audits"][0]["probes"][0]["passed"])

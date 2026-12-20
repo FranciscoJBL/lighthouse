@@ -1,6 +1,8 @@
 # Lighthouse
 
-Lighthouse builds verifiable deliverables and investigates questions through successive hypotheses. Both modes keep the question, executable criterion, proposed answer and review decision separate. A reader can recheck an archived certificate without calling a model.
+**Multi-Agent Recursive Research**
+
+Lighthouse investigates a question by testing hypotheses. Each subquestion follows the same process, even when the subquestion is how to check an answer. Agents share a budget and leave a record of their tests, failed attempts and independent reviews. A reader can recheck an archived certificate without calling a model.
 
 **Python 3.11+ · MIT · Standard-library core**
 
@@ -14,7 +16,7 @@ From a trusted checkout with Python 3.11 or later, run one command.
 python -m lighthouse
 ```
 
-The built-in demo computes the Chilean census result, runs independent checks and replays the certificate. It prints the leading pair of regions and links to a local HTML report and monitor. No API key or model call is needed.
+The demo asks whether every pair of Chilean regions reaching half the census population includes the largest region. It tests that prediction, independently checks the answer and replays the certificate. It prints the verdict, the leading pair and links to a local HTML report and monitor. No API key or model call is needed.
 
 To use the command from any directory, install the package in an active virtual environment.
 
@@ -25,7 +27,7 @@ lighthouse
 
 Without a checkout, use `python -m pip install git+https://github.com/FranciscoJBL/lighthouse.git` for the current main branch. A full clone is still needed for repository evaluation and contributions.
 
-For your own task, run **`lighthouse run`** or **`lighthouse run --mode research`**. Answer the prompts for the problem, success criterion, authorized provider and budget. You can pass those fields explicitly. The orchestrator chooses the plan, dependencies and local limits within the shared ceilings.
+For your own question, run **`lighthouse run`**. Answer the prompts for the problem, success criterion, authorized provider and budget. You can pass those fields explicitly. The orchestrator chooses the plan, dependencies and local limits within the shared ceilings.
 
 ### Use a subscription
 
@@ -55,21 +57,21 @@ python -m lighthouse replay "$D/problem.json" runs/rechecked
 
 Inspect `usage.reused`, the source reference in `tree.json` and the local monitor. See [importing and disputing regressions](docs/coordination.md#a-a-confirmed-error-becomes-a-regression-test) before carrying a judgment across runs.
 
-## Choose a mode
+## Every task starts with a hypothesis
 
-| Mode | Starting point | When a solution fails |
-| --- | --- | --- |
-| `build` (default) | Define a verifiable deliverable. | Repair the candidate under the same rule within the retry limit. |
-| `research` | Propose a hypothesis and specify what would falsify it. | After local attempts fail, use the recorded diagnostics to propose a different hypothesis. |
+**Step 0.** Propose a hypothesis and describe an observation that would falsify it. Preserve the original question and success criterion.
 
-Both take the same problem JSON. Set `mode` in your configuration or override it with `--mode`. The mode applies to the central problem, every subcase and every task that searches for a verification rule. The default of three proposals includes the first. One run shares a single budget. Changing a hypothesis cannot replenish it.
+The agents then formalize a check, challenge it and solve any dependencies. Each dependency starts at step 0. The parent still needs its own certificate and independent review. A failed attempt can be repaired under the same criterion. If the approach fails and another trial is allowed, the next proposal receives the failure history. The default of three proposals per task includes the first. All trials share the original budget.
+
+A verified answer can refute the prediction that motivated it. Read the two verdicts separately.
 
 ```sh
-python -m lighthouse run problem.json --config provider.json --mode build --out runs/build
-python -m lighthouse run problem.json --config provider.json --mode research --max-hypotheses 3 --out runs/search
+python -m lighthouse run problem.json --config provider.json --max-hypotheses 3 --out runs/search
 ```
 
-A local `study` runs a fixed criterion and programs instead of a model planner. In research mode supply a fourth program, `hypothesizer.py`. See [the role and file protocol](docs/protocol.md) for inputs, artifacts and directory conventions.
+For a local `study`, provide a fixed criterion and four [role programs](docs/protocol.md), starting with `hypothesizer.py`. Lighthouse bundles [predictions for the three published inputs](lighthouse/examples) so that their original files can stay unchanged. These predictions illustrate a new run on known data and carry no claim of prospective discovery.
+
+**Upgrading to 0.8.** Omit the mode setting. Older commands and configurations that specify `research` still work. An explicit `build` request stops before any agent runs. Historical records remain available for replay.
 
 ## Watch the work
 
@@ -82,7 +84,7 @@ python -m lighthouse watch runs/current
 In a second terminal, start a run in that same new directory. This example enables public literature search with a shared allowance of four queries. Omit `--web-config` to keep search off.
 
 ```sh
-python -m lighthouse run problem.json --config provider.json --mode research --out runs/current --web-config config/web.json
+python -m lighthouse run problem.json --config provider.json --out runs/current --web-config config/web.json
 ```
 
 Select a task or hypothesis to inspect its evidence. Select a sender and recipient to read their messages. Green indicates a known result that passed a separate evidence review. A star indicates a solution verified by Lighthouse. See [the monitoring guide](docs/observability.md) for the confidence policy, message protocol and search providers.
@@ -91,15 +93,14 @@ The `study` command supports the same viewer. Both commands produce `tree.json` 
 
 ## Start with the evidence
 
-Each question or construction lives on its own branch until human review. Check out the branch referenced in its pull request. Replace SLUG with the directory name.
+Each question lives on its own branch until human review. Check out the branch referenced in its pull request. Replace SLUG with the directory name.
 
 ```sh
 python -m lighthouse replay problems/SLUG/problem.json problems/SLUG/results
 python -m lighthouse paper problems/SLUG
-python -m lighthouse pr problems/SLUG --repo OWNER/REPO
 ```
 
-Replay rebuilds certificates from a restricted expression and data. It does not invoke the study's Python programs or a model. The second command binds an editorial narrative to checked evidence. The last prints the PR description for a committed submission with links to the central report, subcases and artifacts. It never publishes. Archived v0.3 studies retain their original replay and manuscript formats. To repeat the computation, first inspect the branch's source files and dependencies. The following command executes trusted Python programs and needs a fresh output directory.
+Replay rebuilds certificates from a restricted expression and data. It does not invoke the study's Python programs or a model. The second command binds an editorial narrative to checked evidence. For a new research submission, `python -m lighthouse pr problems/SLUG --repo OWNER/REPO` prints a PR description with links to the central report, subcases and artifacts. It never publishes. Archived v0.3 studies retain their original replay and manuscript formats. To repeat the computation, first inspect the branch's source files and dependencies. The following command executes trusted Python programs and needs a fresh output directory.
 
 ```sh
 python -m lighthouse study problems/SLUG --out runs/reproduction
@@ -131,7 +132,7 @@ Provide a JSON object containing `problem`, `success` and optional `data`. Use a
 | max_subdivisions | 12 | Ordinary parent-child edges across the tree |
 | max_depth | 5 | All edges from the root |
 | max_meta_depth | 2 | Nested formalization steps |
-| max_hypotheses | 3 | Total proposals per task in research mode, including the first |
+| max_hypotheses | 3 | Total proposals per task, including the first |
 | max_retries | 2 | Additional attempts per contract and per proof |
 | max_parallel | 3 | Concurrent requests or certificate checks |
 | verify_seconds | 5 | Timeout per verification process |
@@ -148,7 +149,7 @@ For estimated USD charges supply a top-level `prices` map keyed by model with nu
 | 0 | verified | A witness satisfied the pinned criterion and passed review |
 | 2 | conditional | A witness passed a proposed criterion awaiting semantic approval |
 | 3 | unverifiable | Formalization failed or a pinned criterion admitted a confirmed false positive |
-| 4 | failed | The construction or review attempts ran out |
+| 4 | failed | The trial or review attempts ran out |
 | 5 | exhausted | An operational limit prevented completion |
 | 6 | error | A protocol, configuration or infrastructure problem interrupted the run |
 

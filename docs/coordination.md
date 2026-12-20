@@ -10,7 +10,7 @@ Keep the acceptance criterion, evidence integrity, independent review, privacy a
 
 ## A. A confirmed error becomes a regression test
 
-An adversarial candidate becomes a counterexample only after the executable predicate accepts it and a separate reviewer rejects its legitimacy. A failed build, a timeout or an unsupported allegation cannot create a regression. Each later contract for the same target faces the saved counterexamples before another adversary is called.
+An adversarial candidate becomes a counterexample only after the executable predicate accepts it and a separate reviewer rejects its legitimacy. An unsuccessful attempt, a timeout or an unsupported allegation cannot create a regression. Each later contract for the same target faces the saved counterexamples before another adversary is called.
 
 The target includes the exact goal, success condition, data, formalization level and any nested target context. The contract is excluded from this key because it is what we are repairing. A new rule must reject each counterexample definitively. An exception or timeout cannot clear the test. A pinned input rule cannot be rewritten by a repair.
 
@@ -24,8 +24,7 @@ The planner receives `delegation` with the closing call count (`finish`), minimu
 
 | Work remaining | Minimum role invocations |
 | --- | ---: |
-| Ordinary child with a proposed contract, build | 6 |
-| Same child, research | 7 |
+| Ordinary child with a proposed contract, including its hypothesis | 7 |
 | Formalization child | Ordinary child plus 2 for checking the target |
 | Parent after ordinary subdivision | 2 for construction and review |
 | Parent after delegating formalization | 3, including planning |

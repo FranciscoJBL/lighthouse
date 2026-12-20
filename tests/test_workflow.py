@@ -14,15 +14,18 @@ from lighthouse.engine import Research, Stop, feedback, normalized, propose, rec
 from lighthouse.kernel import Invalid
 from lighthouse.paper import manuscript, pull_request
 from lighthouse.proof import digest
+from lighthouse.study import Programs
 from lighthouse.tree import check_tree, task_index, write_tree
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class Modes(unittest.TestCase):
+class HypothesisProtocol(unittest.TestCase):
     def test_compatibility_and_model_policy(self):
-        self.assertEqual(config({})["mode"], "build")
+        self.assertEqual(config({})["mode"], "research")
+        with self.assertRaises(Invalid):
+            config({"mode": "build"})
         with self.assertRaises(Invalid):
             config({"mode": "invalid"})
         cfg = {"mode": "research", "backend": "chat", "models": ["solver", "judge"],
@@ -30,6 +33,23 @@ class Modes(unittest.TestCase):
         self.assertEqual(config(cfg)["roles"]["hypothesizer"], "solver")
         with self.assertRaises(Invalid):
             config({**cfg, "roles": {"hypothesizer": "judge", "reviewer": "judge"}})
+
+    def test_a_new_question_needs_its_own_hypothesis_program(self):
+        study = ROOT / "problems/census-coverage"
+        with self.assertRaises(Invalid):
+            Programs(study, "build")
+        with tempfile.TemporaryDirectory() as tmp:
+            data = json.loads((study / "problem.json").read_text(encoding="utf-8"))
+            data["problem"] += " Which pairs exceed two thirds?"
+            (Path(tmp) / "problem.json").write_text(json.dumps(data))
+            with self.assertRaisesRegex(Invalid, "hypothesizer.py"):
+                Programs(tmp)
+
+    def test_legacy_study_can_be_read_but_not_submitted_as_new_research(self):
+        study = ROOT / "problems/census-coverage"
+        self.assertEqual(manuscript(study), (study / "REPORT.md").read_text(encoding="utf-8"))
+        with self.assertRaisesRegex(Invalid, "hypothesis history"):
+            pull_request(study, "FranciscoJBL/lighthouse", digest((study / "problem.json").read_bytes())[:40])
 
     def test_hypotheses_and_retries_are_distinct(self):
         for bad in (0, True, 21, -1):
@@ -41,20 +61,19 @@ class Modes(unittest.TestCase):
         self.assertEqual(child.cap["max_hypotheses"], 2)
         self.assertEqual(meta.cap["max_hypotheses"], 1)
         self.assertEqual(meta.cap["max_retries"], 0)
-        self.assertEqual(trial_id("R", "build", 1), "R")
-        self.assertEqual(trial_id("R.H2.M", "research", 2), "R.H2.M.H2")
+        self.assertEqual(trial_id("R", 1), "R.H1")
+        self.assertEqual(trial_id("R.H2.M", 2), "R.H2.M.H2")
         self.assertEqual(normalized("Coverage  by\nLINE"), normalized("coverage by line"))
 
-    def test_reconsideration_respects_mode_failure_and_cap(self):
+    def test_reconsideration_respects_failure_and_cap(self):
         scope = Scope(config({"limits": {"max_hypotheses": 2}})["limits"])
         for status in ("failed", "unverifiable"):
             failure = Stop(status, "No accepted answer")
-            self.assertTrue(reconsider("research", failure, 1, scope))
-            self.assertFalse(reconsider("research", failure, 2, scope))
-            self.assertFalse(reconsider("build", failure, 1, scope))
+            self.assertTrue(reconsider(failure, 1, scope))
+            self.assertFalse(reconsider(failure, 2, scope))
         for status in ("error", "exhausted"):
-            self.assertFalse(reconsider("research", Stop(status, status), 1, scope))
-        self.assertFalse(reconsider("research", Stop("unverifiable", "Pinned rule", retry=False), 1, scope))
+            self.assertFalse(reconsider(Stop(status, status), 1, scope))
+        self.assertFalse(reconsider(Stop("unverifiable", "Pinned rule", retry=False), 1, scope))
 
     def test_distinct_proposal_and_test_required(self):
         proposal = {"hypothesis": "Source files contain only ASCII.", "test": "Find a byte above 127."}
@@ -108,7 +127,6 @@ class BudgetBoundary(unittest.TestCase):
         self.path.mkdir()
         self.out = self.path / "results"
         self.cfg = json.loads((ROOT / "config/chat.json").read_text())
-        self.cfg.update(mode="research")
         self.cfg["limits"]["max_tokens"] = 0
         self.goal = {"problem": "Can a model request pass the zero-token admission rule?",
                      "success": "Inspect the ledger before sending a request."}
