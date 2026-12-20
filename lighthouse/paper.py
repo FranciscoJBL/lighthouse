@@ -81,7 +81,9 @@ def usage_text(usage):
     def value(key):
         x = usage.get(key)
         return str(x) if x is not None else "unknown"
-    return (f"{value('subagents')} role calls · {value('api_calls')} model API calls · "
+    web = (f"{value('web_searches')} searches via {value('web_provider')}. "
+           if usage.get("web_provider") else "")
+    return (web + f"{value('subagents')} role calls · {value('api_calls')} model API calls · "
             f"{value('total_tokens')} tokens · estimated USD {value('cost_usd')}. "
             "External tools, subscriptions and editorial work are outside the ledger.")
 
@@ -130,9 +132,14 @@ def record(directory, data, result, notes):
         programs = Programs(directory, mode)
         require(programs.fingerprints == settings.get("programs"), "Study programs changed")
         require(usage["api_calls"] == 0 and usage["total_tokens"] == 0, "Unexpected program accounting")
+        web_flag = ""
+        if "web" in settings:
+            web_flag = '--web-config "$WEB_CONFIG" '
+            lines.extend(["", "Set WEB_CONFIG to a reviewed copy of the web policy under settings.web in the "
+                          "run record. New searches may incur separate charges and return different records."])
         lines.extend(["", " · ".join(f"[{k.capitalize()}]({k}.py)" for k in programs.roles), "",
                       "Inspect the programs and dependencies before recomputing in a new directory.", "",
-                      "```sh", f"python -m lighthouse study {path} --mode {mode} "
+                      "```sh", f"python -m lighthouse study {path} --mode {mode} {web_flag}"
                       f'--max-hypotheses {settings["limits"]["max_hypotheses"]} '
                       f'--max-subagents {settings["limits"]["max_subagents"]} --out runs/{directory.name}', "```"])
     else:

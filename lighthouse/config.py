@@ -45,8 +45,9 @@ class Limits:
 
 
 def config(raw):
-    require(type(raw) is dict and set(raw) <= {"mode", "backend", "models", "roles", "limits",
+    require(type(raw) is dict and set(raw) <= {"web", "trace", "mode", "backend", "models", "roles", "limits",
             "distinct_reviewer_model", "endpoint", "key_env", "prices"}, "Invalid configuration")
+    require(raw.get("trace", "full") in ("full", "metadata"), "Unknown trace level")
     mode = raw.get("mode", "build")
     require(mode in MODES, "Choose build or research mode")
     backend = raw.get("backend", "custom")

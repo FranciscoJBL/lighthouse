@@ -1,0 +1,11 @@
+{
+  "provider": "crossref",
+  "max_searches": 4,
+  "trusted": {
+    "National Academy of Sciences": "national-academies",
+    "National Academies Press": "national-academies",
+    "American Astronomical Society": "aas",
+    "The Royal Society": "royal-society",
+    "IOP Publishing": "iop"
+  }
+}

@@ -36,6 +36,8 @@ def branch(n):
     if "hypothesis" in n:
         parts.append("<p><strong>Hypothesis</strong> " + e(n["hypothesis"])
                      + "</p><p><strong>Test</strong> " + e(n["test"]) + "</p>")
+    for entry in n.get("evidence", []):
+        parts.append(block("Prior evidence · " + e(entry["score"]) + "/3", code(entry)))
     for earlier in n.get("prior", []):
         parts.append(block("Earlier hypothesis", branch(earlier)))
     if n.get("artifacts"):
@@ -157,4 +159,4 @@ def html_report(r):
 {branch(n)}<h2>Reproducibility</h2>
 {block("Original problem",code(n["goal"]))}{block("Models and budgets",code(r["settings"]))}
 {block("Event log · "+str(len(r["events"])), "<table>"+rows+"</table>")}
-<footer><span>LIGHTHOUSE 0.4</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""
+<footer><span>LIGHTHOUSE 0.5</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""

@@ -4,7 +4,7 @@ Lighthouse builds verifiable deliverables and investigates questions through suc
 
 **Python 3.11+ · MIT · Standard-library core**
 
-[Architecture](docs/architecture.md) · [Submit a study](CONTRIBUTING.md) · [Research proposals](https://github.com/FranciscoJBL/lighthouse/pulls?q=is%3Apr+is%3Aopen) · [Accepted studies](problems/README.md)
+[Architecture](docs/architecture.md) · [Live monitor](docs/observability.md) · [Submit a study](CONTRIBUTING.md) · [Research proposals](https://github.com/FranciscoJBL/lighthouse/pulls?q=is%3Apr+is%3Aopen) · [Accepted studies](problems/README.md)
 
 ## Choose a mode
 
@@ -22,6 +22,24 @@ python -m lighthouse run problem.json --config provider.json --mode research --m
 
 A local `study` runs a fixed criterion and programs instead of a model planner. In research mode supply a fourth program, `hypothesizer.py`. See [the role and file protocol](docs/protocol.md) for inputs, artifacts and directory conventions.
 
+## Watch the work
+
+Start the viewer in one terminal and open the private URL it prints.
+
+```sh
+python -m lighthouse watch runs/current
+```
+
+In a second terminal, start a run in that same new directory. This example enables public literature search with a shared allowance of four queries. Omit `--web-config` to keep search off.
+
+```sh
+python -m lighthouse run problem.json --config provider.json --mode research --out runs/current --web-config config/web.json
+```
+
+Select a task or hypothesis to inspect its evidence. Select a sender and recipient to read their messages. Green indicates a known result that passed a separate evidence review. A star indicates a solution verified by Lighthouse. See [the monitoring guide](docs/observability.md) for the confidence policy, message protocol and search providers.
+
+The `study` command supports the same viewer. Both commands produce `tree.json` and a private offline replay at `.lighthouse/monitor.html` inside the output directory. Keep the hidden directory local. Use `--trace metadata` to omit message bodies.
+
 ## Start with the evidence
 
 Each question or construction lives on its own branch until human review. Check out the branch referenced in its pull request. Replace SLUG with the directory name.
@@ -32,7 +50,7 @@ python -m lighthouse paper problems/SLUG
 python -m lighthouse pr problems/SLUG --repo OWNER/REPO
 ```
 
-Replay rebuilds certificates from a restricted expression and data. It does not invoke the study's Python programs or a model. The second command binds an editorial narrative to checked evidence. The last prints the PR description for a committed v0.4 submission with links to the central report, subcases and artifacts. It never publishes. Archived v0.3 studies retain their original replay and manuscript formats. To repeat the computation, first inspect the branch's source files and dependencies. The following command executes trusted Python programs and needs a fresh output directory.
+Replay rebuilds certificates from a restricted expression and data. It does not invoke the study's Python programs or a model. The second command binds an editorial narrative to checked evidence. The last prints the PR description for a committed submission with links to the central report, subcases and artifacts. It never publishes. Archived v0.3 studies retain their original replay and manuscript formats. To repeat the computation, first inspect the branch's source files and dependencies. The following command executes trusted Python programs and needs a fresh output directory.
 
 ```sh
 python -m lighthouse study problems/SLUG --out runs/reproduction

@@ -6,7 +6,7 @@ The problem format stays the same in both modes. Mode and limits belong to execu
 
 | File | Receives | Returns |
 | --- | --- | --- |
-| `hypothesizer.py` | `goal`, `data`, one-based `number` and `failures` | Nonempty strings `hypothesis` and `test` describing the proposition and a falsifying observation. Research only. |
+| `hypothesizer.py` | `goal`, `data`, one-based `number`, `failures` and a compact `tree` | Nonempty strings `hypothesis` and `test` describing the proposition and a falsifying observation. Research only. |
 | `adversary.py` | `data` and `contract` | `probes` containing one to three objects with `answer` and `reason`. |
 | `builder.py` | `data`, `contract`, `previous` | `answer` and a concise `explanation`. The first attempt has a null `previous`. |
 | `reviewer.py` | Only `data` and `answer` | Boolean `accept` and a nonempty `reason`. Check by an independent method. |
@@ -21,6 +21,12 @@ The [chat protocol](../lighthouse/chat.py) adds a director and planner. The dire
 
 Python callers can implement `ask(role, model, context)` and use `Research(settings, agents=provider, output=path)`. The default for custom accounting is unknown. Declare `offline = True` only for strictly local computation. An adapter must enforce its own provider limits. See [the engine](../lighthouse/engine.py) for the call boundary.
 
+## Messages and prior evidence
+
+An allowed sender can add `messages` to a final response. The orchestrator delivers those notes through `inbox` within the same trial. No direct message may reach the adversary or reviewer. Each request also records the structured fields transferred from other roles.
+
+When web access is enabled, an eligible agent can return a single `search` field. A follow-up receives the query and sources in `web.results`. A proposed `known_solution` can trigger a separate reviewer call with `phase` set to `evidence`, the goal and the source records. The ordinary local proof reviewer still receives only the data and answer. See [the monitoring guide](observability.md) for allowed routes, limits, evidence fields and scoring.
+
 ## Attaching files
 
 Any role can include an optional `artifacts` array. An entry must contain a portable `name` and exactly one of `text` (UTF-8) or `base64` (binary). No filesystem paths or executable actions are accepted. Filenames can use ASCII letters, digits, periods, hyphens and underscores, starting with a letter or digit. They are at most 120 characters. Names are unique without regard to case inside one response. Separate role calls have separate directories.
@@ -34,6 +40,8 @@ Paths below are relative to `problems/<slug>/results/`. Each task can recursivel
 | Path | Purpose |
 | --- | --- |
 | `report.json`, `events.jsonl`, `report.html` | Run record, chronological events and offline log. |
+| `tree.json` | Current task and hypothesis state, including prior evidence when available. |
+| `.lighthouse/` | Private message journal and interactive replay. Excluded from submissions. |
 | `proofs/` | Compiled certificates with distinct task and attempt identifiers. |
 | `tasks/REPORT.md` | Central problem, criterion, outcome and links to child reports. |
 | `tasks/artifacts/<role-call>/` | Files created by a particular role invocation. |
