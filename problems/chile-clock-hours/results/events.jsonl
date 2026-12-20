@@ -1,0 +1,14 @@
+{"level":0,"message":"Which local whole hours occurred exactly once per day in each of four Chilean time zones from 2010 through 2025?","ms":0,"node":"R","phase":"start","seq":1}
+{"message":"Contract pinned in input","ms":0,"node":"R","phase":"contract","seq":2}
+{"agent":"adversary-1","message":"adversary \u00b7 adversary.py","model":"adversary.py","ms":0,"node":"R","phase":"agent","role":"adversary","seq":3}
+{"message":"Failed clause: all((any((h == v for v in answer['hours'])) == all((e[2] != h for e in data['events'])) for h in range(24)))","ms":63,"node":"R","passed":false,"phase":"probe","seq":4}
+{"message":"Failed clause: all((any((h == v for v in answer['hours'])) == all((e[2] != h for e in data['events'])) for h in range(24)))","ms":97,"node":"R","passed":false,"phase":"probe","seq":5}
+{"message":"Failed clause: all((any((h == v for v in answer['hours'])) == all((e[2] != h for e in data['events'])) for h in range(24)))","ms":125,"node":"R","passed":false,"phase":"probe","seq":6}
+{"message":"No confirmed false positive in this round","ms":125,"node":"R","phase":"audit","seq":7}
+{"message":"Single pinned study with independent programs","ms":125,"node":"R","phase":"plan","seq":8}
+{"agent":"builder-2","message":"builder \u00b7 builder.py","model":"builder.py","ms":125,"node":"R","phase":"agent","role":"builder","seq":9}
+{"attempt":1,"message":"Certificate compiled","ms":144,"node":"R","phase":"compile","seq":10,"sha256":"f7cb5c20468c79532d9d1e387e1714ceebff8972da6e106ea0212004bd4320dd"}
+{"accepted":true,"attempt":1,"message":"Valid certificate","ms":186,"node":"R","phase":"verify","seq":11}
+{"agent":"reviewer-3","message":"reviewer \u00b7 reviewer.py","model":"reviewer.py","ms":187,"node":"R","phase":"agent","role":"reviewer","seq":12}
+{"accepted":true,"message":"Strict local-time classification with pytz checked 561,024 labels. It recovered 100 exceptions. Exact agreement with the recorded events and answer: True.","ms":4733,"node":"R","phase":"review","seq":13,"stage":"proof"}
+{"message":"Certificate passed verification and independent review","ms":4733,"node":"R","phase":"finish","seq":14,"status":"verified"}
