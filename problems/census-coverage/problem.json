@@ -1,0 +1,57 @@
+{
+  "problem": "Which whole regions together account for at least half of Chile's 2024 census count?",
+  "success": "Determine the minimum number of distinct regions at each target, count all pairs reaching half and give the leading pair's margin above half in persons.",
+  "data": {
+    "names": [
+      "Arica y Parinacota",
+      "Tarapacá",
+      "Antofagasta",
+      "Atacama",
+      "Coquimbo",
+      "Valparaíso",
+      "Metropolitana de Santiago",
+      "O'Higgins",
+      "Maule",
+      "Ñuble",
+      "Biobío",
+      "La Araucanía",
+      "Los Ríos",
+      "Los Lagos",
+      "Aysén",
+      "Magallanes"
+    ],
+    "n": [
+      244569,
+      369806,
+      635416,
+      299180,
+      832864,
+      1896053,
+      7400741,
+      987228,
+      1123008,
+      512289,
+      1613059,
+      1010423,
+      398230,
+      890284,
+      100745,
+      166537
+    ],
+    "total": 18480432,
+    "targets": [
+      50,
+      60,
+      70,
+      80,
+      90,
+      95,
+      99
+    ]
+  },
+  "contract": {
+    "kind": "python",
+    "format": "Descending zero-based rank, minimum counts, qualifying_pairs and margin.",
+    "predicate": "islist(answer['rank']) and len(answer['rank']) == len(data['n'])\nand len(data['names']) == len(data['n']) and all(v > 0 for v in data['n'])\nand sum(data['n']) == data['total']\nand all(isint(i) and 0 <= i < len(data['n']) for i in answer['rank'])\nand all(answer['rank'][i] != answer['rank'][j] for i in range(len(data['n'])) for j in range(i))\nand all(data['n'][answer['rank'][j-1]] >= data['n'][answer['rank'][j]] for j in range(1,len(data['n'])))\nand islist(answer['counts']) and len(answer['counts']) == len(data['targets'])\nand all(isint(k) and 1 <= k <= len(data['n']) for k in answer['counts'])\nand all(100*sum(data['n'][answer['rank'][j]] for j in range(answer['counts'][i]-1))\n    < data['targets'][i]*data['total']\n    <= 100*sum(data['n'][answer['rank'][j]] for j in range(answer['counts'][i]))\n    for i in range(len(data['targets'])))\nand answer['qualifying_pairs'] == sum(1 for i in range(len(data['n'])) for j in range(i)\n    if 2*(data['n'][i]+data['n'][j]) >= data['total'])\nand answer['margin'] == data['n'][answer['rank'][0]]+data['n'][answer['rank'][1]]-data['total']//2"
+  }
+}

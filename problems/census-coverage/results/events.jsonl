@@ -1,0 +1,14 @@
+{"level":0,"message":"Which whole regions together account for at least half of Chile's 2024 census count?","ms":0,"node":"R","phase":"start","seq":1}
+{"message":"Contract pinned in input","ms":0,"node":"R","phase":"contract","seq":2}
+{"agent":"adversary-1","message":"adversary \u00b7 adversary.py","model":"adversary.py","ms":0,"node":"R","phase":"agent","role":"adversary","seq":3}
+{"message":"Failed clause: all((answer['rank'][i] != answer['rank'][j] for i in range(len(data['n'])) for j in range(i)))","ms":55,"node":"R","passed":false,"phase":"probe","seq":4}
+{"message":"Failed clause: all((data['n'][answer['rank'][j - 1]] >= data['n'][answer['rank'][j]] for j in range(1, len(data['n']))))","ms":97,"node":"R","passed":false,"phase":"probe","seq":5}
+{"message":"Failed clause: all((100 * sum((data['n'][answer['rank'][j]] for j in range(answer['counts'][i] - 1))) < data['targets'][i] * data['total'] <= 100 * sum((data['n'][answer['rank'][j]] for j in range(answer['counts'][i]))) for i in range(len(data['targets']))))","ms":125,"node":"R","passed":false,"phase":"probe","seq":6}
+{"message":"No confirmed false positive in this round","ms":125,"node":"R","phase":"audit","seq":7}
+{"message":"Single pinned study with independent programs","ms":125,"node":"R","phase":"plan","seq":8}
+{"agent":"builder-2","message":"builder \u00b7 builder.py","model":"builder.py","ms":125,"node":"R","phase":"agent","role":"builder","seq":9}
+{"attempt":1,"message":"Certificate compiled","ms":144,"node":"R","phase":"compile","seq":10,"sha256":"fbd4d9d43437cf565538d02f866e8d6b5d792b2449ad9a9deae327f403d36514"}
+{"accepted":true,"attempt":1,"message":"Valid certificate","ms":170,"node":"R","phase":"verify","seq":11}
+{"agent":"reviewer-3","message":"reviewer \u00b7 reviewer.py","model":"reviewer.py","ms":170,"node":"R","phase":"agent","role":"reviewer","seq":12}
+{"accepted":true,"message":"Enumeration covered 65,536 regional subsets. It found 1 qualifying pair(s) and minimum counts [2, 4, 5, 7, 10, 12, 15].","ms":204,"node":"R","phase":"review","seq":13,"stage":"proof"}
+{"message":"Certificate passed verification and independent review","ms":204,"node":"R","phase":"finish","seq":14,"status":"verified"}
