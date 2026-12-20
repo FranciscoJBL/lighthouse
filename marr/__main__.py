@@ -50,6 +50,7 @@ def main():
     for command in (run, study):
         command.add_argument("--mode", choices=("research",), help=argparse.SUPPRESS)
         command.add_argument("--max-hypotheses", type=int, help="Maximum proposals per research task")
+        command.add_argument("--max-agents", type=int, help="Distinct agent identities across the entire run")
         command.add_argument("--max-subagents", type=int, help="Shared role invocation ceiling")
         command.add_argument("--web-config", help="Opt into a bounded web search policy from a JSON file")
         command.add_argument("--trace", choices=("full", "metadata"), help="Record traffic locally, optionally omit bodies")
@@ -163,7 +164,7 @@ def main():
                 settings["web"] = read(args.web_config)
             if args.trace:
                 settings["trace"] = args.trace
-            for key in ("max_hypotheses", "max_subagents"):
+            for key in ("max_hypotheses", "max_agents", "max_subagents"):
                 if getattr(args, key) is not None:
                     settings.setdefault("limits", {})[key] = getattr(args, key)
 

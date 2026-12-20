@@ -130,11 +130,20 @@ Provide a JSON object containing `problem`, `success` and optional `data`. Use a
 
 ## Limits and billing
 
+An agent may assume multiple responsibilities unless doing so compromises the independence of a decision. Set `limits.max_agents` in JSON or pass `--max-agents` to `run` or `study`. For example, a single-model run with three agents can use one researcher, one adversary and one reviewer.
+
+```sh
+python -m marr run problem.json --config provider.json --max-agents 3 --max-subagents 18
+```
+
+This allows up to three distinct agents and 18 calls across the entire tree. Retrying uses another call. A [combined reply](docs/protocol.md#sharing-responsibilities) can cover two responsibilities in one call. Local studies need four separate programs. If the cap cannot preserve independent decisions and configured models, the affected task stops as `exhausted` before its first call.
+
 | Limit | Default | Unit |
 |---|---:|---|
 | max_tokens | 32,000 | Shared input and output allowance per API or plan run |
 | max_output_tokens | 1,024 | Requested output ceiling per call |
-| max_subagents | 48 | All role invocations including retries |
+| max_agents | 6 | Distinct agent identities shared across tasks and retries |
+| max_subagents | 48 | Calls including retries and search follow-ups |
 | max_subdivisions | 12 | Ordinary parent-child edges across the tree |
 | max_depth | 5 | All edges from the root |
 | max_meta_depth | 2 | Nested formalization steps |

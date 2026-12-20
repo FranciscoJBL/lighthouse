@@ -1,4 +1,4 @@
-"""Recursive orchestration with separate conversations for each role."""
+"""Recursive orchestration with run-wide agents and isolated decisions."""
 
 import asyncio
 from contextlib import contextmanager
@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .artifacts import Attachments
 from .chat import BadResponse, Chat
-from .config import Exhausted, Scope, config, goal
+from .config import PAIRS, Exhausted, Scope, assign_agents, config, goal
 from .coordination import Alternatives, Knowledge, claims, hypothesis_check, obligation
 from .study import Programs
 from .kernel import Invalid, contract, encode, require
@@ -97,6 +97,9 @@ class Research:
                     "Choose a provider or use the study command")
             self.agents = agents if agents is not None else Chat(self.cfg)
         self.study = isinstance(self.agents, Programs)
+        self.owners = assign_agents(self.cfg["roles"], self.cfg["limits"]["max_agents"],
+                                    Programs.roles if self.study else ())
+        self.active_agents = set()
         self.ledger = Ledger(self.cfg)
         self.knowledge = Knowledge()
         self.knowledge.load(reuse, regressions, dispute)
@@ -121,8 +124,39 @@ class Research:
         if self.progress:
             self.progress(copy.deepcopy(event))
 
+    def check_agents(self, roles):
+        needed = self.active_agents.union(self.owners[role] for role in roles)
+        limit = self.cfg["limits"]["max_agents"]
+        if len(needed) > limit:
+            raise Exhausted(f"max_agents is {limit}. This task needs {len(needed)} agents "
+                            "to preserve model assignments and independent checks.")
+
+    def companion(self, node, role):
+        """An adjacent responsibility may share a reply when it needs no other input."""
+        other = PAIRS.get(role)
+        if not other or self.owners.get(other) != self.owners[role]:
+            return None
+        if other == "director" and "contract" in node["goal"]:
+            return None
+        if self.monitor.pending.get(node["id"], {}).get(other):
+            return None
+        return other
+
+    def combined(self, node, role, reply):
+        other = self.companion(node, role)
+        if not other or other not in reply:
+            return None
+        part = reply[other]
+        require(type(part) is dict, f"Invalid combined {other} response")
+        self.emit(node, "combined", f"{role} also handled {other}", agent=self.monitor.origins[node["id"]][role],
+                  agent_id=self.owners[role], role=other)
+        return part
+
     async def ask(self, node, scope, role, **extra):
         results = []
+        other = self.companion(node, role)
+        if other:
+            extra["also"] = other
         enabled = role in SEARCH_ROLES and self.web.provider != "off"
         self.monitor.prepare(node["id"], role, extra)
         while True:
@@ -161,8 +195,7 @@ class Research:
         return reply
 
     def capacity(self, scope, node, meta=False, planning=False):
-        # Even a successful leaf needs a hypothesis, direction, challenge, contract review,
-        # planning, construction and proof review. A meta-task also audits its result.
+        # Protect all separate calls. Optional combined replies can release spare capacity.
         closing = ["builder", "reviewer"]
         if node["level"]:
             closing.extend(["adversary", "reviewer"])
@@ -177,13 +210,18 @@ class Research:
             affordable = min(affordable, remaining["max_subdivisions"])
         if not remaining["max_depth"] or (meta and not remaining["max_meta_depth"]):
             affordable = 0
+        # Unlike a pinned root, all children need a director.
+        if len(set(self.owners.values())) > self.cfg["limits"]["max_agents"]:
+            affordable = 0
         # Reserve only known parent envelopes. Unknown future answers and
         # dependencies still pass through the ordinary per-request admission gate.
         tokens = 0
         if isinstance(self.agents, (Chat, Plan)):
             known = {k: node[k] for k in ("goal", "level", "hypothesis", "test", "contract") if k in node}
             for role in closing:
-                body = self.agents.prepare(role, self.cfg["roles"][role], known)
+                other = self.companion(node, role)
+                context = dict(known, also=other) if other else known
+                body = self.agents.prepare(role, self.cfg["roles"][role], context)
                 tokens += sum(self.ledger.envelope(body))
             if tokens >= self.ledger.available():
                 affordable = 0
@@ -191,11 +229,13 @@ class Research:
 
     async def invoke(self, node, scope, role, **extra):
         async with self.slots:
+            self.check_agents([role])
             if not scope.remaining()["max_subagents"]:
                 raise Exhausted("Budget exhausted for max_subagents")
             serial = 1 + self.scope.used["max_subagents"]
             agent = f"{role}-{serial}"
             model = self.cfg["roles"][role]
+            owner = self.owners[role]
             context = {"goal": node["goal"], "level": node["level"], "remaining": scope.remaining(), **extra}
             if role == "planner":
                 context["delegation"] = self.capacity(scope, node, planning=True)
@@ -216,8 +256,12 @@ class Research:
                         context["remaining"]["plan_points"] = round(allowance.limit - allowance.spent(), 8)
                 body = self.agents.prepare(role, model, copy.deepcopy(context))
                 ticket = self.ledger.reserve(body)
+            else:
+                context["agent_id"] = owner
             scope.reserve("max_subagents")
-            self.emit(node, "agent", f"{role} · {model}", agent=agent, role=role, model=model)
+            self.active_agents.add(owner)
+            self.emit(node, "agent", f"{owner} · {role} · {model}", agent=agent, agent_id=owner,
+                      role=role, model=model)
             transmitted = self.agents.arguments(role, context) if self.study else context
             phase = extra.get("phase", role)
             self.monitor.request(node, agent, role, transmitted, phase)
@@ -228,6 +272,7 @@ class Research:
                         envelope = await asyncio.to_thread(self.agents.send, body)
                     finally:
                         row = self.ledger.settle(ticket, model, agent, envelope.get("usage"))
+                        row["agent_id"] = owner
                         try:
                             if plan:
                                 await asyncio.to_thread(self.agents.settle, row, envelope, node["id"])
@@ -289,10 +334,12 @@ class Research:
                   "imports": self.knowledge.imports,
                   "regressions": self.knowledge.export(),
                   "basis": "input" if "contract" in source else "proposed",
-                  "usage": {**{k.removeprefix("max_"): v for k, v in self.scope.used.items()},
+                  "usage": {"agents": len(self.active_agents),
+                            **{k.removeprefix("max_"): v for k, v in self.scope.used.items()},
                             **self.ledger.summary()},
                   "settings": {k: self.cfg[k] for k in ("backend", "models", "roles", "limits", "prices", "distinct_reviewer_model")},
                   "root": root, "events": self.events}
+        result["settings"]["role_agents"] = self.owners
         result["usage"]["reused"] = sum(e["phase"] == "reuse" for e in self.events)
         if self.web.provider != "off":
             result["usage"].update(web_searches=self.web.used, web_provider=self.web.provider)
@@ -329,6 +376,7 @@ class Research:
             try:
                 if signature in ancestors:
                     raise Stop("unverifiable", "Detected a circular dependency", retry=False)
+                self.check_agents(r for r in self.owners if r != "director" or "contract" not in item)
                 try:
                     extra = self.next_strategy(node, name) if prior else {}
                     proposal = await self.ask(node, scope, "hypothesizer", number=number,
@@ -338,18 +386,20 @@ class Research:
                     raise Stop("failed", f"Invalid proposal. {exc}") from exc
                 self.emit(node, "hypothesis", node["hypothesis"], test=node["test"], number=number)
                 lineage = (*ancestors, signature)
-                await self.formalize(node, scope, lineage)
+                decision = self.combined(node, "hypothesizer", proposal)
+                await self.formalize(node, scope, lineage, decision)
                 # Only siblings wait on each other. Ancestors cannot block a descendant.
                 key = obligation(node)
                 async with self.siblings.setdefault((parent, key), asyncio.Lock()):
                     cached = self.knowledge.certificates.get(key)
+                    candidate = None
                     if cached:
                         self.emit(node, "plan", "Recheck an existing witness against this contract")
                     elif self.study:
                         self.emit(node, "plan", "Single pinned study with independent programs")
                     else:
-                        await self.divide(node, scope, lineage)
-                    await self.prove(node, scope, cached)
+                        candidate = await self.divide(node, scope, lineage)
+                    await self.prove(node, scope, cached, candidate)
                     node.update(status="verified", reason="Certificate passed verification and independent review")
                     self.knowledge.remember(node)
             except Stop as exc:
@@ -426,7 +476,7 @@ class Research:
         self.emit(node, "counterexample", evidence, case=ident)
         return evidence
 
-    async def formalize(self, node, scope, lineage):
+    async def formalize(self, node, scope, lineage, decision=None):
         item, level = node["goal"], node["level"]
         if "contract" in item:
             node.update(contract=item["contract"], origin="input")
@@ -437,7 +487,8 @@ class Research:
             return
         feedback = None
         for round_id in range(scope.cap["max_retries"] + 1):
-            decision = await self.ask(node, scope, "director", feedback=feedback)
+            if round_id or decision is None:
+                decision = await self.ask(node, scope, "director", feedback=feedback)
             scope.narrow(decision.get("limits", {}))
             if "contract" not in decision:
                 obstacle = text_field(decision, "obstacle")
@@ -481,7 +532,7 @@ class Research:
         require(type(tasks) is list, "Plan must include tasks")
         if not tasks:
             self.emit(node, "plan", "Leaf")
-            return
+            return self.combined(node, "planner", plan)
         prepared = []
         if len(tasks) > scope.remaining()["max_subdivisions"]:
             raise Exhausted("Plan exceeds max_subdivisions")
@@ -522,7 +573,7 @@ class Research:
         self.emit(node, "strategy", "Selected a proposed alternative", proposal=idea)
         return {"strategy": idea}
 
-    async def prove(self, node, scope, cached=None):
+    async def prove(self, node, scope, cached=None, candidate=None):
         children = [{k: c[k] for k in ("goal", "why", "contract", "answer", "explanation")}
                     for c in node["children"]]
         previous = None
@@ -533,6 +584,8 @@ class Research:
                     origin, answer = cached
                     attempt["reuse"] = origin
                     reply = {"answer": answer, "explanation": "Recheck this witness against the current rule."}
+                elif candidate is not None and idx == 1:
+                    reply = candidate
                 else:
                     extra = self.next_strategy(node, self.monitor.tasks[node["id"]]) if previous else {}
                     attempt.update(extra)

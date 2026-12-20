@@ -115,6 +115,8 @@ class Windows(unittest.TestCase):
             plan.admit("codex")
 
     def test_calls_only_requires_explicit_bound_and_keeps_usage_unknown(self):
+        with self.assertRaisesRegex(Invalid, "max_subagents"):
+            config({**PLAN, "plan_budget": {"calls_only": True}, "limits": {"max_agents": 3}})
         cfg = config({**PLAN, "plan_budget": {"calls_only": True}, "limits": {"max_subagents": 3}})
         self.assertEqual(config(cfg)["limits"]["max_parallel"], 1)
         usage = Ledger(cfg).summary()
@@ -130,14 +132,16 @@ class Windows(unittest.TestCase):
         with self.assertRaises(Exhausted):
             meter.reserve({"max_completion_tokens": 10})
 
-    def test_zero_limits_block_before_authentication(self):
+    def test_insufficient_limits_block_before_authentication(self):
         for model in PLAN["models"]:
             for limit in ({"plan_budget": {"percent": 0}}, {"limits": {"max_tokens": 0}},
-                          {"limits": {"max_subagents": 0}}):
+                          {"limits": {"max_subagents": 0}}, {"limits": {"max_agents": 0}},
+                          {"limits": {"max_agents": 2}}):
                 engine = Research({**PLAN, **limit, "roles": {"hypothesizer": model}})
                 result = asyncio.run(engine.run(json.loads((resource("census") / "problem.json").read_text())))
                 self.assertEqual(result["status"], "exhausted")
                 self.assertEqual(result["usage"]["plan_calls"], 0)
+                self.assertEqual(result["usage"]["agents"], 0)
                 self.assertIsNone(result["usage"]["subscription"]["points"])
 
 

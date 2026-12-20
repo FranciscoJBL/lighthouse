@@ -1,6 +1,8 @@
 # Subscription budgets
 
-One run has one allowance. The director, hypothesis proposals, builders, repair attempts, reviewers and all branches share it. MARR can start a local Codex or Claude Code process for each role. The host assistant reading the [workspace instructions](../.agents/skills/marr/SKILL.md) is outside this ledger.
+One run has one allowance. The director, hypothesis proposals, builders, repair attempts, reviewers and all branches share it. MARR starts a fresh local Codex or Claude Code process for each provider call. The host assistant reading the [workspace instructions](../.agents/skills/marr/SKILL.md) is outside this ledger.
+
+`--max-agents` limits distinct decision makers. A [combined response](protocol.md#sharing-responsibilities) can reduce the number of processes started. Each actual invocation still consumes a call and uses the ordinary token and plan checks. The agent cap cannot replace the explicit `--max-subagents` required by `--calls-only`. Fewer agents alone do not guarantee lower subscription use.
 
 ## First use
 
@@ -18,7 +20,7 @@ A zero allowance returns `exhausted` (exit 5) with zero calls. For live work rep
 
 Run `marr quota codex` to see the current percentages and reset timestamps without generating a model response. The [Codex app server](https://developers.openai.com/codex/app-server/) must support `account/rateLimits/read` and have writable local state. MARR opens a short-lived stdio connection and extracts primary and secondary windows across reported buckets. It never requests reset credits or reads authentication files.
 
-Each role uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with an ephemeral session, read-only sandbox and a fresh working directory. Check that your CLI supports the options in [plans.py](../marr/plans.py). Update an incompatible CLI before running.
+Each call uses [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) with an ephemeral session, read-only sandbox and a fresh working directory. Check that your CLI supports the options in [plans.py](../marr/plans.py). Update an incompatible CLI before running.
 
 ### Claude Code
 

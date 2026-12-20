@@ -25,6 +25,30 @@ Python callers can implement `ask(role, model, context)` and use `Research(setti
 
 For a [subscription run](subscriptions.md), the same role instructions are sent through a local provider CLI. A role can see `remaining.plan_points` when the user requested a percentage allowance. Only native transport metadata can settle a charge. Never use account usage or tokens claimed in an agent answer. The CLI host, any assistant writing the study and the roles invoked by the engine are separate accounting boundaries.
 
+## Sharing responsibilities
+
+`limits.max_agents` caps logical agents for the entire run. The CLI flag `--max-agents N` overrides that setting. The default of six preserves separate roles. The engine combines same-model author roles only as needed, preferring roles that can share one response. Challenge and review always have separate owners. A local study keeps its four distinct programs. No branch can change the assignment or raise the cap.
+
+With a single model the following assignments are possible.
+
+| Cap | Author responsibilities per agent | Independent agents |
+| --- | --- | --- |
+| 6 or more | Hypothesizer, director, planner and builder each have their own agent | Adversary and reviewer |
+| 5 | Hypothesizer with director, separate planner and builder | Adversary and reviewer |
+| 4 | Hypothesizer with director, planner with builder | Adversary and reviewer |
+| 3 | One agent handles all four author roles | Adversary and reviewer |
+
+Each task checks its required owners before dispatch. A pinned root skips direction. Children need a director. An insufficient cap, including zero, yields `exhausted`. A provider sees fresh requests with the ordinary role-specific context. Custom Python adapters also receive `agent_id`. Keep reviewer state isolated even when calls use the same model.
+
+For compatible roles MARR may offer one extra responsibility in `also`. A provider can omit the extra field and receive the ordinary separate request. Return the primary response as usual and put any shared artifacts, assumptions or messages at the top level.
+
+| Request | Optional response field | When it applies |
+| --- | --- | --- |
+| Hypothesizer with `also=director` | `"director":{"contract":...,"limits":{}}` or `"director":{"obstacle":"..."}` | First proposal for an unpinned rule. The usual challenge and contract review still apply. |
+| Planner with `also=builder` | `"builder":{"answer":...,"explanation":"..."}` | First candidate when `tasks` is empty. Compilation, verification and proof review still apply. |
+
+Pending notes to the second role require a separate request. A plan with dependencies waits for all child results before construction. A repair always gets a new call with feedback. A combined reply counts once against `max_subagents` and uses one output allowance. Delegation still protects enough calls for separate responses.
+
 ## Coordination fields
 
 - A planner receives `delegation` with `finish`, `per_child`, `affordable` and `parent_tokens`. This is a limit on delegation at planning time. The engine rechecks actual capacity before dispatch.

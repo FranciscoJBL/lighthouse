@@ -42,6 +42,10 @@ Failing to find a counterexample only describes the search performed. It does no
 
 ## Evidence and independence
 
+An agent may assume multiple responsibilities unless doing so compromises the independence of a decision. MARR assigns each responsibility to one agent for the whole run. The adversary looks for false positives. The reviewer judges the legitimacy of any passing challenge and evaluates the proposed rule and final witness. These decisions require separate agents because the reviewer can judge work produced by both the researcher and the adversary.
+
+The [assignment policy](protocol.md#sharing-responsibilities) preserves model choices across retries, concurrent children and formalization tasks. Each model request still starts with isolated context. Sharing an agent permits an adjacent pair of responsibilities to share a response. It never opens a private channel to a judge. A single model can still make correlated errors across separate invocations. Set `distinct_reviewer_model` to require a different reviewer model ID.
+
 The compiler packages the input, predicate and witness with a restricted interpreter. The verifier rebuilds the expected bytes before launching a separate Python process. The interpreter permits exact integer arithmetic, comparisons, indexing, bounded generators and named aggregates. It excludes arbitrary imports and method calls. Its limits include 300,000 evaluation steps, 4,096-bit integers and ranges of at most 100,000 elements.
 
 The verifier and compiler share the kernel. A defect in that kernel can affect both. Study review therefore receives the original data and answer without the construction rationale. Separate processes improve isolation of state but do not prove independence of authorship or source quality. Trusted study programs execute with the operator's permissions. They require code review.

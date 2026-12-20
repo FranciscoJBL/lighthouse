@@ -88,7 +88,7 @@ h1{font:normal clamp(31px,5vw,52px)/1.1 Georgia,serif;margin-bottom:12px;letter-
 h2{font:normal 28px Georgia,serif;margin:34px 0 15px}p{margin:10px 0 15px}p,summary,td,pre,small{overflow-wrap:anywhere}
 .badge{display:inline-block;font:650 12px system-ui;padding:4px 10px;border-radius:20px;vertical-align:middle}
 .ok{background:#d7efe2;color:#15553d}.warn{background:#ffedbb;color:#795419}.bad{background:#fce3d7;color:#8a3212}
-.metrics{margin:24px 0;display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid #b9c9c6;padding:16px 0}
+.metrics{margin:24px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,45%),1fr));border-block:1px solid #b9c9c6;padding:16px 0}
 .metrics span{display:block;font-size:12px;color:#456164}.metrics strong{font:normal 31px Georgia,serif}
 .result{background:#103f44;color:#f2faf8;border-radius:14px;padding:24px 27px}
 .result pre{background:#1c5054;color:white;font-size:15px}.result .label{color:#afe7d1}
@@ -149,6 +149,8 @@ def html_report(r):
     outcome = e(n.get("explanation", n["reason"]))
     ans = code(json.dumps(n["answer"], ensure_ascii=False)) if "answer" in n else ""
     count = sum(evt["phase"] == "compile" for evt in r["events"])
+    agents = (f'<div><strong>{usage["agents"]} / {lim["max_agents"]}</strong><span>Distinct agents</span></div>'
+              if "agents" in usage else "")
     if r["status"] == "conditional":
         note = "The certificate passes the proposed predicate. Review its correspondence to the stated goal before pinning it."
     elif r["status"] == "verified":
@@ -165,7 +167,7 @@ def html_report(r):
 <title>MARR · Verification log</title><style>{CSS}</style><main>
 <header><strong>MARR</strong><small>VERIFICATION LOG</small>{badge(r["status"])}</header>
 <h1>{e(n["goal"]["problem"])}</h1><p>{e(n["goal"]["success"])}</p>
-<div class="metrics"><div><strong>{usage["subagents"]} / {lim["max_subagents"]}</strong><span>Agent calls</span></div>
+<div class="metrics">{agents}<div><strong>{usage["subagents"]} / {lim["max_subagents"]}</strong><span>Agent calls</span></div>
 <div><strong>{usage["subdivisions"]} / {lim["max_subdivisions"]}</strong><span>Subdivisions</span></div>
 <div><strong>{count}</strong><span>Compiled certificates</span></div></div>
 <section class="result"><span class="label">RESULT</span>{ans}<p>{outcome}</p></section>

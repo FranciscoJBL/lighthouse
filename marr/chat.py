@@ -78,6 +78,16 @@ the supplied answer really solves the original problem. Rejecting it confirms a 
 The expression passing is not evidence that the human goal is fully satisfied.""",
 }
 
+TOGETHER = {
+    "director": """You may also propose the first verification rule for this hypothesis. Add
+"director":{"contract":...,"limits":{}} or "director":{"obstacle":"explanation"} to the same
+object. Keep hypothesis and test at the top level. Do not solve the task.""",
+    "builder": """Only if tasks is empty, you may also construct the first witness. Add
+"builder":{"answer":...,"explanation":"short checkable argument"} to the same object.
+Keep the contract fixed. At level 1 answer must be a complete Python contract, at level 2
+a calibration contract.""",
+}
+
 
 class BadResponse(RuntimeError):
     pass
@@ -102,8 +112,11 @@ class Chat:
         self.output = cfg["limits"]["max_output_tokens"]
 
     def prepare(self, role, model, ctx):
+        instruction = LANGUAGE + "\n" + TASK[role]
+        if "also" in ctx:
+            instruction += "\n" + TOGETHER[ctx["also"]]
         return {"model": model, "max_completion_tokens": self.output, "messages": [
-            {"role": "system", "content": LANGUAGE + "\n" + TASK[role]},
+            {"role": "system", "content": instruction},
             {"role": "user", "content": encode(ctx)}]}
 
     def send(self, body):

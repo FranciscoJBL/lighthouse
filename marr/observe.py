@@ -54,6 +54,7 @@ class Monitor:
         self.seq = self.count = self.ms = 0
         self.pending = {}
         self.origins = {}
+        self.owners = {}
         self.tasks = {}
 
     def start(self):
@@ -153,6 +154,10 @@ class Monitor:
             self.pending.pop(key, None)
             return
         elif phase == "agent":
+            self.owners[event["agent"]] = event["agent_id"]
+            update["phase"] = event["role"]
+        elif phase == "combined":
+            self.origins[key][event["role"]] = event["agent"]
             update["phase"] = event["role"]
         elif phase in ("reject", "obstacle", "counterexample"):
             update["diagnostic"] = clean(event["message"])
@@ -183,6 +188,8 @@ class Monitor:
 
     def message(self, node, kind, sender, receiver, body, **extra):
         self.count += 1
+        if extra.get("call") in self.owners:
+            extra["agent_id"] = self.owners[extra["call"]]
         self.append("message", number=self.count, node=node, depth=self.nodes[node]["depth"],
                     kind=kind, sender=sender, receiver=receiver,
                     body=clean(body) if self.trace == "full" else None, **extra)
@@ -259,7 +266,7 @@ class Monitor:
         usage = result["usage"]
         self.tree.update(status=result["status"], elapsed_ms=self.ms, messages=self.count)
         self.append("end", status=result["status"], usage={k: usage[k] for k in (
-            "subagents", "subdivisions", "total_tokens", "cost_usd")})
+            "agents", "subagents", "subdivisions", "total_tokens", "cost_usd")})
         if self.output:
             atomic(self.output / "tree.json", encode(self.tree))
             raw = (self.private / "trace.jsonl").read_text(encoding="utf-8")
