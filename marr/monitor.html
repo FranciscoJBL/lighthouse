@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Lighthouse · Run monitor</title>
+<title>MARR · Run monitor</title>
 <style>
 :root{--ink:#132b39;--light:#607484;--border:#dce4e8;--sea:#007b71;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace;--glow:0 4px 15px #18394c08}
 *{box-sizing:border-box}
@@ -13,7 +13,7 @@ svg{flex:none;vertical-align:middle}.icon{width:17px;height:17px;stroke:currentC
 .row,header,footer,.bar,.unit,.stats,.legend,.pill,.control,.square,.brand,.route,.filters,.avatar,.state,.topic{display:flex;align-items:center;gap:9px}
 .grow{flex:1;min-width:0}.wide{justify-content:space-between}.code{font-family:var(--mono);font-size:11px;letter-spacing:.025em}.muted{color:var(--light)}.scroll{overflow:auto;scrollbar-width:thin;scrollbar-color:#c3d2d9 transparent;overscroll-behavior:contain}
 header{padding:0 2.4vw;height:63px;flex:none;background:white;border-bottom:1px solid var(--border);gap:17px}
-.brand{font-size:20px;font-weight:750;letter-spacing:-.045em;gap:9px}.brand svg{width:33px;height:37px}
+.brand{font-size:20px;font-weight:750;letter-spacing:-.025em;gap:9px}.brand svg{width:33px;height:37px}
 .breadcrumb{border-left:1px solid var(--border);padding-left:18px;color:#576d7b;font-size:14px}
 .control,.square,select{font-size:12px;font-weight:550;background:white;border:1px solid #d5dfe4;border-radius:8px;padding:0 12px;height:34px;color:#324c5a;justify-content:center}
 .square{width:33px;padding:0;flex:none}.plain{border:0;background:transparent}.control:hover,.square:hover,select:hover{background:#f3f8f8}
@@ -108,7 +108,11 @@ footer{min-height:51px;margin:0 12px 10px;padding:7px 10px;gap:8px}#clock{font-s
 </style></head>
 <body>
 <header>
-<div class="brand"><svg viewBox="0 0 36 40" fill="none" aria-hidden="true"><path d="M5 33h26M3 38h30" stroke="#143746" stroke-width="2.5" stroke-linecap="round"/><path d="M11 31l2-14h10l2 14zM10 14h16v2H10zM11 6l7-5 7 5z" fill="#007b71"/><path d="M14 13V8h8v5" fill="#e2f7ec" stroke="#123947" stroke-width="2"/><path d="M16 31v-6h4v6" fill="#fff"/><path d="M2 6l7 4-8 3zM34 6l-7 4 8 3z" fill="#e9a84c"/></svg>Lighthouse</div>
+<div class="brand"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+<path d="M5 28V8l13 13L31 8v20" stroke="#143746" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#007b71"><circle cx="5" cy="8" r="4"/><circle cx="31" cy="8" r="4"/><circle cx="5" cy="28" r="3.5"/><circle cx="31" cy="28" r="3.5"/></g>
+<circle cx="18" cy="21" r="4.5" fill="#e9a84c" stroke="#fff" stroke-width="1.5"/>
+</svg>MARR</div>
 <span class="breadcrumb">Run monitor</span><div class="grow"></div>
 <span id="connection" class="row" role="status">Waiting</span><button class="control" id="save" title="Download current tree" aria-label="Download current tree"><i data-icon="download"></i><span class="wideOnly">Export JSON</span></button>
 </header>

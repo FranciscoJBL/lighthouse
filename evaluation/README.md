@@ -2,20 +2,20 @@
 
 On the published [Santiago Metro graph](../problems/metro-interchanges/REPORT.md), a direct exact solver verified both targets in **five role calls**. With a ceiling of 18 calls, a planner that checked capacity first solved the same problem in six. A planner that always requested two children stopped after three calls with no solution. The direct solver used the best algorithm from the start. This is a strong control for a problem with an existing exact method.
 
-The most useful observation is the interaction. With both child certificates and both prior counterexamples available, the split actually fit in 17 calls. The conservative admission rule still asked for room for 19. The fixed planner lost a feasible route. Checking the existing capacity signal let the other planner complete the work without a change to Lighthouse.
+The most useful observation is the interaction. With both child certificates and both prior counterexamples available, the split actually fit in 17 calls. The conservative admission rule still asked for room for 19. The fixed planner lost a feasible route. Checking the existing capacity signal let the other planner complete the work without a change to MARR.
 
 [Every outcome and paired comparison](RESULTS.md) · [Solver policies](metro.py) · [Measurement](worker.py) · [Analysis](analysis.py)
 
-This benchmark compares historical revisions. Its optional Build panel runs only in the pinned versions. Current Lighthouse starts every new investigation at step 0.
+This benchmark compares historical revisions. Its optional Build panel runs only in the pinned versions. Current MARR starts every new investigation at step 0.
 
 ## Reproduce the run
 
 Use a trusted checkout and Python 3.11 or newer. The runner extracts the exact Git trees listed in [run.py](run.py) into a temporary directory, then starts a separate interpreter for each version. Review the pinned code and the original study programs before running them. Local program execution is unsandboxed. No model, network provider or API key is used by the benchmark.
 
-The two revisions are [0.5.0](https://github.com/FranciscoJBL/lighthouse/tree/b44c49481e3cec011a97d983c97c672755ea37eb) and [0.6.0](https://github.com/FranciscoJBL/lighthouse/tree/9960e792d124c64d76412386d8a03e9e535b6538). Both use the same study tree from the first revision. A full clone of the main branch already contains the objects. Shallow clones may need the fetch command below.
+The two revisions are [0.5.0](https://github.com/FranciscoJBL/marr/tree/b44c49481e3cec011a97d983c97c672755ea37eb) and [0.6.0](https://github.com/FranciscoJBL/marr/tree/9960e792d124c64d76412386d8a03e9e535b6538). Both use the same study tree from the first revision. A full clone of the main branch already contains the objects. Shallow clones may need the fetch command below.
 
 ```sh
-git fetch https://github.com/FranciscoJBL/lighthouse.git b44c49481e3cec011a97d983c97c672755ea37eb 9960e792d124c64d76412386d8a03e9e535b6538
+git fetch https://github.com/FranciscoJBL/marr.git b44c49481e3cec011a97d983c97c672755ea37eb 9960e792d124c64d76412386d8a03e9e535b6538
 python evaluation/run.py --out runs/metro
 ```
 

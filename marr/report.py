@@ -162,8 +162,8 @@ def html_report(r):
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>Lighthouse · Verification log</title><style>{CSS}</style><main>
-<header><strong>LIGHTHOUSE</strong><small>VERIFICATION LOG</small>{badge(r["status"])}</header>
+<title>MARR · Verification log</title><style>{CSS}</style><main>
+<header><strong>MARR</strong><small>VERIFICATION LOG</small>{badge(r["status"])}</header>
 <h1>{e(n["goal"]["problem"])}</h1><p>{e(n["goal"]["success"])}</p>
 <div class="metrics"><div><strong>{usage["subagents"]} / {lim["max_subagents"]}</strong><span>Agent calls</span></div>
 <div><strong>{usage["subdivisions"]} / {lim["max_subdivisions"]}</strong><span>Subdivisions</span></div>
@@ -174,4 +174,4 @@ def html_report(r):
 {branch(n)}<h2>Reproducibility</h2>
 {block("Original problem",code(n["goal"]))}{block("Models and budgets",code(r["settings"]))}
 {block("Event log · "+str(len(r["events"])), "<table>"+rows+"</table>")}
-<footer><span>LIGHTHOUSE {__version__}</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""
+<footer><span>MARR {__version__}</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""

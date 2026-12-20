@@ -9,13 +9,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from lighthouse.config import config, goal
-from lighthouse.engine import Research
-from lighthouse.evidence import Discovery, assess_review
-from lighthouse.kernel import Invalid, encode
-from lighthouse.observe import Monitor, PRIVATE, clean
-from lighthouse.study import Programs
-from lighthouse.watch import Server, page
+from marr.config import config, goal
+from marr.engine import Research
+from marr.evidence import Discovery, assess_review
+from marr.kernel import Invalid, encode
+from marr.observe import Monitor, PRIVATE, clean
+from marr.study import Programs
+from marr.watch import Server, page
 
 
 class ProtocolTests(unittest.TestCase):
@@ -136,6 +136,19 @@ class EvidenceTests(unittest.TestCase):
 
 
 class StreamTests(unittest.TestCase):
+    def test_watch_reads_older_journals_and_prefers_the_current_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            old = root / ".lighthouse/trace.jsonl"
+            old.parent.mkdir()
+            old.touch()
+            with Server(root) as server:
+                self.assertEqual(server.source, old)
+            (root / ".marr").mkdir()
+            with Server(root) as server:
+                self.assertEqual(server.source, root / ".marr/trace.jsonl")
+
+
     def test_stream_resumes_and_cannot_serve_arbitrary_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "results"

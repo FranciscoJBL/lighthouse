@@ -12,14 +12,14 @@ def resource(name):
     installed = PACKAGE / name
     if installed.is_dir():
         return installed
-    return PACKAGE.parent / {"census": "problems/census-coverage", "agent_skill": ".agents/skills/lighthouse"}[name]
+    return PACKAGE.parent / {"census": "problems/census-coverage", "agent_skill": ".agents/skills/marr"}[name]
 
 
 def install_skill(root):
     text = (resource("agent_skill") / "SKILL.md").read_bytes()
     files = []
     for kind in (".agents", ".claude"):
-        path = Path(root) / kind / "skills/lighthouse/SKILL.md"
+        path = Path(root) / kind / "skills/marr/SKILL.md"
         require(not any(p.is_symlink() for p in (path, *list(path.parents)[:3])),
                 "Refusing to write through a skill symlink")
         if path.exists():

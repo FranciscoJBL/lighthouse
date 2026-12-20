@@ -2,11 +2,11 @@
 
 import asyncio
 import unittest
-from lighthouse.config import Limits, Scope, config, Exhausted
-from lighthouse.engine import Research
-from lighthouse.kernel import Invalid, contract, verify
-from lighthouse.meter import Ledger
-from lighthouse.proof import Compiler, Verifier
+from marr.config import Limits, Scope, config, Exhausted
+from marr.engine import Research
+from marr.kernel import Invalid, contract, verify
+from marr.meter import Ledger
+from marr.proof import Compiler, Verifier
 
 
 def predicate(expr):

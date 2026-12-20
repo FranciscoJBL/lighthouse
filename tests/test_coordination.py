@@ -10,13 +10,13 @@ import unittest
 from itertools import accumulate
 from pathlib import Path
 
-from lighthouse.config import Exhausted, Scope, config
-from lighthouse.coordination import Alternatives, Knowledge, claims, obligation, target_id
-from lighthouse.engine import Research
-from lighthouse.kernel import Invalid
-from lighthouse.meter import Ledger
-from lighthouse.replay import replay
-from lighthouse.study import Programs
+from marr.config import Exhausted, Scope, config
+from marr.coordination import Alternatives, Knowledge, claims, obligation, target_id
+from marr.engine import Research
+from marr.kernel import Invalid
+from marr.meter import Ledger
+from marr.replay import replay
+from marr.study import Programs
 
 
 ROOT = Path(__file__).resolve().parents[1]

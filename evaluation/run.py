@@ -1,4 +1,4 @@
-"""Compare two pinned Lighthouse trees using only local Python programs."""
+"""Compare two pinned MARR trees using only local Python programs."""
 
 import argparse
 from io import BytesIO
@@ -38,12 +38,13 @@ def main():
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         extract(TREES["problems"], root / "problems")
+        # The pinned trees use relative imports. Load each in isolation under the current module name.
         for version in ("0.5.0", "0.6.0"):
-            extract(TREES[version], root / version / "lighthouse")
+            extract(TREES[version], root / version / "marr")
         out.mkdir(parents=True, exist_ok=False)
         with (out / "rows.jsonl").open("x", encoding="utf-8") as log:
             for version in ("0.5.0", "0.6.0"):
-                print(f"Running Lighthouse {version} ({suite})", flush=True)
+                print(f"Running MARR {version} ({suite})", flush=True)
                 cmd = [sys.executable, "-I", "-B", HERE / "worker.py", root / version,
                        root / "problems", out, suite]
                 with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8") as worker:

@@ -6,6 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 from .kernel import require
+from .observe import PRIVATE_DIRS
 from .paper import manuscript
 
 
@@ -25,9 +26,9 @@ def check(base):
     require(result["version"] in (3, 4) and result.get("mode") == "research",
             "New submissions require a research run with a hypothesis history")
     tracked = set(git("ls-files", "--", folder.as_posix()).splitlines())
-    require(not any(".lighthouse" in Path(f).parts for f in tracked), "Private trace must stay local")
+    require(not any(PRIVATE_DIRS.intersection(Path(f).parts) for f in tracked), "Private trace must stay local")
     for path in (folder / "results").rglob("*"):
-        if ".lighthouse" in path.parts:
+        if PRIVATE_DIRS.intersection(path.parts):
             continue
         require(not path.is_symlink() and (path.is_dir() or path.as_posix() in tracked),
                 f"Untracked or linked evidence at {path}")

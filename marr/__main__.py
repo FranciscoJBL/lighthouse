@@ -9,6 +9,7 @@ from . import __version__
 from .config import Exhausted
 from .onboarding import ask, configure, install_skill, resource
 from .engine import Research
+from .observe import PRIVATE
 from .study import Programs
 from .paper import manuscript, pull_request
 from .replay import pin, replay
@@ -19,7 +20,7 @@ def read(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="lighthouse", description="Investigate hypotheses with executable certificates")
+    parser = argparse.ArgumentParser(prog="marr", description="Multi-Agent Recursive Research with executable certificates")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(required=True, dest="command")
     watch = sub.add_parser("watch", help="Watch live events on a private loopback URL")
@@ -79,13 +80,12 @@ def main():
             print(json.dumps(install_skill(args.install), indent=2))
             return 0
         if args.command == "quota":
-            from .quota import save_claude, snapshot
+            from .quota import claude_path, save_claude, snapshot
             import time
             if args.capture:
                 if args.provider != "claude":
                     parser.error("--capture expects Claude Code status line input")
-                path = Path.home() / ".lighthouse/claude-quota.json"
-                windows = save_claude(json.load(sys.stdin), path, time.time())
+                windows = save_claude(json.load(sys.stdin), claude_path(), time.time())
                 print(" · ".join(f"{k} {v['percent']}%" for k, v in windows.items()) or "Quota unavailable")
             else:
                 windows = snapshot(args.provider)
@@ -107,21 +107,21 @@ def main():
             names = [problem["data"]["names"][i] for i in answer["rank"][:2]]
             (out / "problem.json").write_text(json.dumps(problem, ensure_ascii=False, indent=2), encoding="utf-8")
             if sys.stdout.isatty() and not args.quiet:
-                print(f"Lighthouse · Verified and replayed\n\n{problem['problem']}\n"
+                print(f"MARR · Verified and replayed\n\n{problem['problem']}\n"
                       f"Hypothesis · {trial['hypothesis']}\n"
                       f"Prediction · {trial['claims']['hypothesis'].replace('_', ' ')}\n"
                       f"{' and '.join(names)} exceed half by {answer['margin']:,} people.\n"
                       f"{result['usage']['subagents']} local roles · 0 model calls\n\n"
                       f"Report    {out.resolve() / 'report.html'}\n"
-                      f"Monitor   {out.resolve() / '.lighthouse/monitor.html'}")
+                      f"Monitor   {out.resolve() / PRIVATE / 'monitor.html'}")
             else:
                 print(json.dumps({"status": "verified", "replayed": True, "study": problem["problem"],
                                   "hypothesis": trial["hypothesis"], "test": trial["test"], "claims": trial["claims"],
                                   "leading_pair": names, "margin_above_half": answer["margin"],
                                   "usage": result["usage"], "report": str(out / "report.html"),
-                                  "monitor": str(out / ".lighthouse/monitor.html")}, ensure_ascii=False, indent=2))
+                                  "monitor": str(out / PRIVATE / "monitor.html")}, ensure_ascii=False, indent=2))
             if not args.quiet:
-                print("Next, use lighthouse run for your own goal or lighthouse --help for all commands.",
+                print("Next, use marr run for your own goal or marr --help for all commands.",
                       file=sys.stderr)
             return 0
         if args.command == "watch":
@@ -144,7 +144,7 @@ def main():
             return 0
         local = args.command == "study"
         if args.command == "run" and args.problem is None:
-            problem = {"problem": args.goal or ask("What question should Lighthouse investigate?", "--goal"),
+            problem = {"problem": args.goal or ask("What question should MARR investigate?", "--goal"),
                        "success": args.success or ask("What would count as success?", "--success")}
         else:
             if args.command == "run" and args.success is not None:
@@ -178,7 +178,7 @@ def main():
                        "answer": report["root"].get("answer"), "usage": report["usage"],
                        "hypothesis": report["root"].get("hypothesis"), "test": report["root"].get("test"),
                        "claims": report["root"]["claims"], "regressions": str(out / "regressions.json"),
-                       "monitor": str(out / ".lighthouse/monitor.html"), "tree": str(out / "tree.json"),
+                       "monitor": str(out / PRIVATE / "monitor.html"), "tree": str(out / "tree.json"),
                        "report": str(out / "report.html"), "tasks": str(out / "tasks/REPORT.md")}
             if args.command == "run" and args.problem is None:
                 summary["problem"] = str(out / "problem.json")

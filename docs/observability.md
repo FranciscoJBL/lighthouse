@@ -1,22 +1,22 @@
-# Observing a Lighthouse run
+# Observing a MARR run
 
 ## Live and recorded views
 
 Start the read-only viewer in one terminal. It can wait for a directory that does not exist yet.
 
 ```sh
-python -m lighthouse watch runs/current
+python -m marr watch runs/current
 ```
 
 Open the private loopback URL that is printed. Inspect the local programs in the included census study. In another terminal, start a run with a fresh destination.
 
 ```sh
-python -m lighthouse study problems/census-coverage --out runs/current
+python -m marr study problems/census-coverage --out runs/current
 ```
 
-For model-driven work use `python -m lighthouse run problem.json --config provider.json --out runs/current`. Both paths record a monitor automatically. The local server sends ordered updates with Server-Sent Events and supports reconnection. It exposes the monitor and its stream only. Stop it with Ctrl+C. A second run needs a different destination.
+For model-driven work use `python -m marr run problem.json --config provider.json --out runs/current`. Both paths record a monitor automatically. The local server sends ordered updates with Server-Sent Events and supports reconnection. It exposes the monitor and its stream only. Stop it with Ctrl+C. A second run needs a different destination.
 
-After completion open `runs/current/.lighthouse/monitor.html` directly. The file has no network dependencies. Use the time slider, playback speed and Latest to inspect an earlier decision or return to the latest event. Short transitions are stretched during playback so that a fast local computation is legible. Timestamps and the elapsed counter retain the measured time. Switch to List to read a deep tree or a small screen. Drag the map to pan, and use the zoom controls to inspect branches.
+After completion open `runs/current/.marr/monitor.html` directly. The file has no network dependencies. Use the time slider, playback speed and Latest to inspect an earlier decision or return to the latest event. Short transitions are stretched during playback so that a fast local computation is legible. Timestamps and the elapsed counter retain the measured time. Switch to List to read a deep tree or a small screen. Drag the map to pan, and use the zoom controls to inspect branches.
 
 To exercise archive reuse, add `--reuse problems/census-coverage/results` to the study command. The new trial starts with its own hypothesis even when the answer can be reused.
 
@@ -65,8 +65,8 @@ The adversary and reviewer cannot be privately instructed. The study reviewer co
 ## Files and privacy
 
 - `tree.json` is an atomically replaced snapshot with node IDs, parent IDs, depth, type, status, phase and available evidence. The browser can export the selected moment as JSON. Hypothesis generation receives a compact `tree` with up to 8,192 serialized characters of recent nodes, the current ID and a count of omitted nodes. Earlier failures on the same task are also passed separately.
-- `.lighthouse/trace.jsonl` contains ordered run, tree, message and end events. Each message has a sequence, elapsed milliseconds, task, depth, channel, call, sender, receiver and payload. The log records explicit application data. HTTP authorization, hidden model reasoning and attachment bytes have no place in the payload.
-- `.lighthouse/monitor.html` embeds the private journal for offline use. The directory is excluded from Git. The submission check rejects tracked files in it. Never attach an unreviewed transcript to a public PR.
+- `.marr/trace.jsonl` contains ordered run, tree, message and end events. Each message has a sequence, elapsed milliseconds, task, depth, channel, call, sender, receiver and payload. The log records explicit application data. HTTP authorization, hidden model reasoning and attachment bytes have no place in the payload.
+- `.marr/monitor.html` embeds the private journal for offline use. Git ignores both this directory and older `.lighthouse/` journals. The submission check rejects tracked files in it. Never attach an unreviewed transcript to a public PR.
 - `--trace metadata` keeps message routing and counts while omitting message bodies. The task tree, proposals, answers and diagnostics still contain research content. Automatic redaction of common credential fields cannot identify all sensitive free text. Inspect outputs before sharing them.
 
 ## Search and evidence

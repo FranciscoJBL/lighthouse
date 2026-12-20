@@ -11,4 +11,5 @@ build/
 *.pem
 *.key
 .DS_Store
+.marr/
 .lighthouse/

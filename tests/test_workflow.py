@@ -7,15 +7,15 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from lighthouse.artifacts import Attachments, MAX_FILE, filename
-from lighthouse.chat import Chat
-from lighthouse.config import Limits, Scope, config
-from lighthouse.engine import Research, Stop, feedback, normalized, propose, reconsider, trial_id
-from lighthouse.kernel import Invalid
-from lighthouse.paper import manuscript, pull_request
-from lighthouse.proof import digest
-from lighthouse.study import Programs
-from lighthouse.tree import check_tree, task_index, write_tree
+from marr.artifacts import Attachments, MAX_FILE, filename
+from marr.chat import Chat
+from marr.config import Limits, Scope, config
+from marr.engine import Research, Stop, feedback, normalized, propose, reconsider, trial_id
+from marr.kernel import Invalid
+from marr.paper import manuscript, pull_request
+from marr.proof import digest
+from marr.study import Programs
+from marr.tree import check_tree, task_index, write_tree
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +49,7 @@ class HypothesisProtocol(unittest.TestCase):
         study = ROOT / "problems/census-coverage"
         self.assertEqual(manuscript(study), (study / "REPORT.md").read_text(encoding="utf-8"))
         with self.assertRaisesRegex(Invalid, "hypothesis history"):
-            pull_request(study, "FranciscoJBL/lighthouse", digest((study / "problem.json").read_bytes())[:40])
+            pull_request(study, "FranciscoJBL/marr", digest((study / "problem.json").read_bytes())[:40])
 
     def test_hypotheses_and_retries_are_distinct(self):
         for bad in (0, True, 21, -1):
@@ -105,7 +105,7 @@ class FileTests(unittest.TestCase):
 
     def test_no_partial_write_or_collision(self):
         store, node = Attachments(), {"artifacts": []}
-        valid = {"name": "README.md", "text": "Lighthouse"}
+        valid = {"name": "README.md", "text": "MARR"}
         for invalid in [{"name": "readme.md", "text": ""}, {"name": "../other", "text": ""},
                         {"name": "bad", "base64": "!"}, {"name": "large", "text": "x" * (MAX_FILE + 1)},
                         {"name": "both", "text": "", "base64": ""}]:
@@ -175,12 +175,12 @@ class BudgetBoundary(unittest.TestCase):
         (self.path / "analysis.md").write_text(
             "# Admission check\n\n## Abstract\n\nThe ledger stopped the request.\n\n"
             "## Method\n\nSet max_tokens to zero.\n\n## Results\n\nNo dispatch.\n\n"
-            "## Limitations\n\nLocal admission only.\n\n## Sources\n\nLighthouse ledger.\n")
+            "## Limitations\n\nLocal admission only.\n\n## Sources\n\nMARR ledger.\n")
         report = manuscript(self.path)
         self.assertIn("No answer was certified", report)
         (self.path / "REPORT.md").write_text(report)
         revision = digest((ROOT / "LICENSE").read_bytes())[:40]
-        body = pull_request(self.path, "FranciscoJBL/lighthouse", revision)
+        body = pull_request(self.path, "FranciscoJBL/marr", revision)
         self.assertIn("Research · exhausted", body)
         self.assertIn(f"/{revision}/problems/budget-check/results/tasks/REPORT.md", body)
-        self.assertNotIn("lighthouse replay", body)
+        self.assertNotIn("marr replay", body)

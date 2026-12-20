@@ -10,6 +10,11 @@ import time
 from . import __version__
 from .config import Exhausted
 from .kernel import require
+from .observe import PRIVATE
+
+
+def claude_path():
+    return Path.home() / PRIVATE / "claude-quota.json"
 
 
 def window(used, reset):
@@ -78,7 +83,7 @@ async def codex_read():
                     return reply["result"]
 
         try:
-            await exchange(1, "initialize", {"clientInfo": {"name": "lighthouse", "version": __version__}})
+            await exchange(1, "initialize", {"clientInfo": {"name": "marr", "version": __version__}})
             await exchange(None, "initialized", {})
             return codex_windows(await exchange(2, "account/rateLimits/read", {}))
         finally:
@@ -95,7 +100,7 @@ def snapshot(provider, since=0, last=None):
     try:
         if provider == "codex":
             return asyncio.run(asyncio.wait_for(codex_read(), 15))
-        return read_claude(Path.home() / ".lighthouse/claude-quota.json", time.time(), since, last)
+        return read_claude(claude_path(), time.time(), since, last)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise Exhausted(f"{provider} quota unavailable. Check CLI authentication and quota setup.") from None
 

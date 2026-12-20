@@ -1,19 +1,17 @@
-# Lighthouse
+# MARR · Multi-Agent Recursive Research
 
-**Multi-Agent Recursive Research**
-
-Lighthouse investigates a question by testing hypotheses. Each subquestion follows the same process, even when the subquestion is how to check an answer. Agents share a budget and leave a record of their tests, failed attempts and independent reviews. A reader can recheck an archived certificate without calling a model.
+MARR investigates a question by testing hypotheses. Each subquestion follows the same process, even when the subquestion is how to check an answer. Agents share a budget and leave a record of their tests, failed attempts and independent reviews. A reader can recheck an archived certificate without calling a model.
 
 **Python 3.11+ · MIT · Standard-library core**
 
-[Architecture](docs/architecture.md) · [Live monitor](docs/observability.md) · [Submit a study](CONTRIBUTING.md) · [Research proposals](https://github.com/FranciscoJBL/lighthouse/pulls?q=is%3Apr+is%3Aopen) · [Accepted studies](problems/README.md)
+[Architecture](docs/architecture.md) · [Live monitor](docs/observability.md) · [Submit a study](CONTRIBUTING.md) · [Research proposals](https://github.com/FranciscoJBL/marr/pulls?q=is%3Apr+is%3Aopen) · [Accepted studies](problems/README.md)
 
 ## First run
 
 From a trusted checkout with Python 3.11 or later, run one command.
 
 ```sh
-python -m lighthouse
+python -m marr
 ```
 
 The demo asks whether every pair of Chilean regions reaching half the census population includes the largest region. It tests that prediction, independently checks the answer and replays the certificate. It prints the verdict, the leading pair and links to a local HTML report and monitor. No API key or model call is needed.
@@ -22,37 +20,45 @@ To use the command from any directory, install the package in an active virtual 
 
 ```sh
 python -m pip install .
-lighthouse
+marr
 ```
 
-Without a checkout, use `python -m pip install git+https://github.com/FranciscoJBL/lighthouse.git` for the current main branch. A full clone is still needed for repository evaluation and contributions.
+Without a checkout, use `python -m pip install git+https://github.com/FranciscoJBL/marr.git` for the current main branch. A full clone is still needed for repository evaluation and contributions.
 
-For your own question, run **`lighthouse run`**. Answer the prompts for the problem, success criterion, authorized provider and budget. You can pass those fields explicitly. The orchestrator chooses the plan, dependencies and local limits within the shared ceilings.
+For your own question, run **`marr run`**. Answer the prompts for the problem, success criterion, authorized provider and budget. You can pass those fields explicitly. The orchestrator chooses the plan, dependencies and local limits within the shared ceilings.
+
+### Upgrading from Lighthouse
+
+The distribution is now `marr-research`. Install from the renamed repository in a fresh virtual environment. Use `marr` or `python -m marr` for commands and `from marr.engine import Research` in Python. To update an existing checkout, run `git remote set-url origin https://github.com/FranciscoJBL/marr.git` if `origin` points to the upstream project.
+
+- Run `marr skill --install .` in other workspaces. Review local changes before retiring any old skill copies.
+- Update the [Claude Code status line](docs/subscriptions.md#claude-code) to `marr quota claude --capture`. Wait for a fresh reading before using a percentage budget.
+- Replay old results directly. The viewer recognizes earlier `.lighthouse/` journals. New private traces go to `.marr/`. Keep both directories out of submissions.
 
 ### Use a subscription
 
-Read [plan setup and measurement limits](docs/subscriptions.md) before sending private data or spending quota. Inspect your local CLI with `lighthouse quota codex` or `lighthouse quota claude`. Claude Code needs a status line reading. This example tests the zero-spend boundary and exits with status 5.
+Read [plan setup and measurement limits](docs/subscriptions.md) before sending private data or spending quota. Inspect your local CLI with `marr quota codex` or `marr quota claude`. Claude Code needs a status line reading. This example tests the zero-spend boundary and exits with status 5.
 
 ```sh
-lighthouse run --goal "Find a minimum cover" --success "Certify minimality" --provider codex --plan-percent 0
+marr run --goal "Find a minimum cover" --success "Certify minimality" --provider codex --plan-percent 0
 ```
 
 A positive limit uses percentage points of observed account change across the whole task tree. A running call can overshoot. For an explicit call-only policy use `--calls-only --max-subagents N`. There is no automatic fallback to API billing.
 
 ### Bring an assistant
 
-The checkout includes one Lighthouse workflow for [Codex and Gemini CLI](.agents/skills/lighthouse/SKILL.md) and [Claude Code](.claude/skills/lighthouse/SKILL.md). In another trusted workspace run `lighthouse skill --install .` from its root to copy the same instructions. Existing edits are preserved. Ask the assistant to use Lighthouse to verify a goal under your budget. Gemini can coordinate local studies or an approved API. Subscription accounting currently covers Codex and Claude Code.
+The checkout includes one MARR workflow for [Codex and Gemini CLI](.agents/skills/marr/SKILL.md) and [Claude Code](.claude/skills/marr/SKILL.md). In another trusted workspace run `marr skill --install .` from its root to copy the same instructions. Existing edits are preserved. Ask the assistant to use MARR to verify a goal under your budget. Gemini can coordinate local studies or an approved API. Subscription accounting currently covers Codex and Claude Code.
 
 ## How agents coordinate
 
-Lighthouse favors [simple rules that leave room for different strategies](docs/coordination.md). A confirmed counterexample challenges later criteria. A parent protects its closing budget before delegating. Agents can suggest a competing method for an existing retry. Matching tasks share verified witnesses, with a fresh check and review at each use. A certificate applies to the encoded solution. The report gives predictions, prior literature and assumptions their own evidence.
+MARR favors [simple rules that leave room for different strategies](docs/coordination.md). A confirmed counterexample challenges later criteria. A parent protects its closing budget before delegating. Agents can suggest a competing method for an existing retry. Matching tasks share verified witnesses, with a fresh check and review at each use. A certificate applies to the encoded solution. The report gives predictions, prior literature and assumptions their own evidence.
 
 To try reuse without a model, inspect the census programs in this checkout, then run the following from the repository root with a fresh destination.
 
 ```sh
 D=problems/census-coverage
-python -m lighthouse study "$D" --reuse "$D/results" --out runs/rechecked
-python -m lighthouse replay "$D/problem.json" runs/rechecked
+python -m marr study "$D" --reuse "$D/results" --out runs/rechecked
+python -m marr replay "$D/problem.json" runs/rechecked
 ```
 
 Inspect `usage.reused`, the source reference in `tree.json` and the local monitor. See [importing and disputing regressions](docs/coordination.md#a-a-confirmed-error-becomes-a-regression-test) before carrying a judgment across runs.
@@ -66,44 +72,44 @@ The agents then formalize a check, challenge it and solve any dependencies. Each
 A verified answer can refute the prediction that motivated it. Read the two verdicts separately.
 
 ```sh
-python -m lighthouse run problem.json --config provider.json --max-hypotheses 3 --out runs/search
+python -m marr run problem.json --config provider.json --max-hypotheses 3 --out runs/search
 ```
 
-For a local `study`, provide a fixed criterion and four [role programs](docs/protocol.md), starting with `hypothesizer.py`. Lighthouse bundles [predictions for the three published inputs](lighthouse/examples) so that their original files can stay unchanged. These predictions illustrate a new run on known data and carry no claim of prospective discovery.
+For a local `study`, provide a fixed criterion and four [role programs](docs/protocol.md), starting with `hypothesizer.py`. MARR bundles [predictions for the three published inputs](marr/examples) so that their original files can stay unchanged. These predictions illustrate a new run on known data and carry no claim of prospective discovery.
 
-**Upgrading to 0.8.** Omit the mode setting. Older commands and configurations that specify `research` still work. An explicit `build` request stops before any agent runs. Historical records remain available for replay.
+Omit the mode setting. Older commands and configurations that specify `research` still work. An explicit `build` request stops before any agent runs. Historical records remain available for replay.
 
 ## Watch the work
 
 Start the viewer in one terminal and open the private URL it prints.
 
 ```sh
-python -m lighthouse watch runs/current
+python -m marr watch runs/current
 ```
 
 In a second terminal, start a run in that same new directory. This example enables public literature search with a shared allowance of four queries. Omit `--web-config` to keep search off.
 
 ```sh
-python -m lighthouse run problem.json --config provider.json --out runs/current --web-config config/web.json
+python -m marr run problem.json --config provider.json --out runs/current --web-config config/web.json
 ```
 
-Select a task or hypothesis to inspect its evidence. Select a sender and recipient to read their messages. Green indicates a known result that passed a separate evidence review. A star indicates a solution verified by Lighthouse. See [the monitoring guide](docs/observability.md) for the confidence policy, message protocol and search providers.
+Select a task or hypothesis to inspect its evidence. Select a sender and recipient to read their messages. Green indicates a known result that passed a separate evidence review. A star indicates a solution verified by MARR. See [the monitoring guide](docs/observability.md) for the confidence policy, message protocol and search providers.
 
-The `study` command supports the same viewer. Both commands produce `tree.json` and a private offline replay at `.lighthouse/monitor.html` inside the output directory. Keep the hidden directory local. Use `--trace metadata` to omit message bodies.
+The `study` command supports the same viewer. Both commands produce `tree.json` and a private offline replay at `.marr/monitor.html` inside the output directory. Keep the hidden directory local. Use `--trace metadata` to omit message bodies.
 
 ## Start with the evidence
 
 Each question lives on its own branch until human review. Check out the branch referenced in its pull request. Replace SLUG with the directory name.
 
 ```sh
-python -m lighthouse replay problems/SLUG/problem.json problems/SLUG/results
-python -m lighthouse paper problems/SLUG
+python -m marr replay problems/SLUG/problem.json problems/SLUG/results
+python -m marr paper problems/SLUG
 ```
 
-Replay rebuilds certificates from a restricted expression and data. It does not invoke the study's Python programs or a model. The second command binds an editorial narrative to checked evidence. For a new research submission, `python -m lighthouse pr problems/SLUG --repo OWNER/REPO` prints a PR description with links to the central report, subcases and artifacts. It never publishes. Archived v0.3 studies retain their original replay and manuscript formats. To repeat the computation, first inspect the branch's source files and dependencies. The following command executes trusted Python programs and needs a fresh output directory.
+Replay rebuilds certificates from a restricted expression and data. It does not invoke the study's Python programs or a model. The second command binds an editorial narrative to checked evidence. For a new research submission, `python -m marr pr problems/SLUG --repo OWNER/REPO` prints a PR description with links to the central report, subcases and artifacts. It never publishes. Archived v0.3 studies keep their original certificates. Their reproduction commands use the current CLI. To repeat the computation, first inspect the branch's source files and dependencies. The following command executes trusted Python programs and needs a fresh output directory.
 
 ```sh
-python -m lighthouse study problems/SLUG --out runs/reproduction
+python -m marr study problems/SLUG --out runs/reproduction
 ```
 
 Use a trusted checkout of the core when inspecting third-party inputs. Program execution is not sandboxed. A study may depend on external packages. The Python core can run directly from the repository or be installed with `python -m pip install .`.
@@ -117,10 +123,10 @@ Use a trusted checkout of the core when inspecting third-party inputs. Program e
 Use [the chat configuration](config/chat.json) as a starting point. Set the full endpoint and model allowlist. For Bearer authentication, put the name of an environment variable in `key_env`. Keep credentials outside the repository. The endpoint receives task text, data and relevant intermediate results.
 
 ```sh
-python -m lighthouse run problem.json --config provider.json --out runs/research
+python -m marr run problem.json --config provider.json --out runs/research
 ```
 
-Provide a JSON object containing `problem`, `success` and optional `data`. Use an optional `contract` with `kind` set to `python`, a witness description in `format` and a boolean expression in `predicate`. Omit the contract to request discovery. The [protocol](lighthouse/chat.py) defines the roles and response formats. The endpoint must accept non-streaming chat requests with `max_completion_tokens`, return JSON text in `choices[0].message.content` and report prompt and completion counts in `usage`. Set `distinct_reviewer_model` to true to require a separate reviewer model ID.
+Provide a JSON object containing `problem`, `success` and optional `data`. Use an optional `contract` with `kind` set to `python`, a witness description in `format` and a boolean expression in `predicate`. Omit the contract to request discovery. The [protocol](marr/chat.py) defines the roles and response formats. The endpoint must accept non-streaming chat requests with `max_completion_tokens`, return JSON text in `choices[0].message.content` and report prompt and completion counts in `usage`. Set `distinct_reviewer_model` to true to require a separate reviewer model ID.
 
 ## Limits and billing
 
@@ -138,7 +144,7 @@ Provide a JSON object containing `problem`, `success` and optional `data`. Use a
 | verify_seconds | 5 | Timeout per verification process |
 | request_seconds | 90 | HTTP socket timeout |
 
-The [ledger](lighthouse/meter.py) reserves serialized request bytes plus 256 tokens for framing and the maximum completion. It then settles against provider usage. Requests in flight share the same allowance. A missing or inconsistent count stops new dispatch. Unknown token totals and charges are null. Zero tokens blocks HTTP before dispatch. Providers can exceed the framing assumption or ignore output ceilings. Use provider enforcement for strict monetary limits.
+The [ledger](marr/meter.py) reserves serialized request bytes plus 256 tokens for framing and the maximum completion. It then settles against provider usage. Requests in flight share the same allowance. A missing or inconsistent count stops new dispatch. Unknown token totals and charges are null. Zero tokens blocks HTTP before dispatch. Providers can exceed the framing assumption or ignore output ceilings. Use provider enforcement for strict monetary limits.
 
 For estimated USD charges supply a top-level `prices` map keyed by model with numeric `input`, `output` and optional `cached` rates per million tokens. The cached rate defaults to the input rate. Unpriced calls have unknown cost. Study programs declare local computation. Their accounting excludes editorial work, subscriptions, external tools and any network activity outside the built-in client.
 
@@ -153,7 +159,7 @@ For estimated USD charges supply a top-level `prices` map keyed by model with nu
 | 5 | exhausted | An operational limit prevented completion |
 | 6 | error | A protocol, configuration or infrastructure problem interrupted the run |
 
-Unsuccessful runs do not establish mathematical impossibility. A passing certificate applies only to the encoded statement and frozen input. Use `python -m lighthouse pin problem.json runs/research proposed.json` to export a discovered rule for inspection before a separate run.
+Unsuccessful runs do not establish mathematical impossibility. A passing certificate applies only to the encoded statement and frozen input. Use `python -m marr pin problem.json runs/research proposed.json` to export a discovered rule for inspection before a separate run.
 
 ## Development
 
