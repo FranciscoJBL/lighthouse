@@ -122,3 +122,7 @@ Unsuccessful runs do not establish mathematical impossibility. A passing certifi
 ## Development
 
 Run `python -m unittest discover -s tests -v`. The tests exercise the real compiler, verification subprocess, interpreter, budget ledger and policy checks. Scientific replication belongs in a study branch. Read the [contribution process](CONTRIBUTING.md) for evidence and review requirements.
+
+## Evaluate coordination locally
+
+[Run the coordination benchmark](evaluation/README.md) to compare two pinned revisions, a single exact solver and all 32 combinations of five interventions under equal call ceilings. The [measured results](evaluation/RESULTS.md) include failures, warm-up costs and matched interactions. The benchmark runs local programs on published inputs and requires no model key.
