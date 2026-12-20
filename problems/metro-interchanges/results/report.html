@@ -1,0 +1,228 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Lighthouse · Verification log</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#162f34;font:16px/1.55 system-ui,sans-serif}
+main{max-width:960px;padding:32px 25px 75px;margin:auto}header,footer,.metrics{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
+header,footer{border-bottom:1px solid #b9c9c6;padding:0 0 18px;align-items:center}
+header strong{font:800 24px system-ui;letter-spacing:.14em}small,footer,.hash,.label{font:12px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+h1{font:normal clamp(31px,5vw,52px)/1.1 Georgia,serif;margin-bottom:12px;letter-spacing:-.025em}
+h2{font:normal 28px Georgia,serif;margin:34px 0 15px}p{margin:10px 0 15px}p,summary,td,pre,small{overflow-wrap:anywhere}
+.badge{display:inline-block;font:650 12px system-ui;padding:4px 10px;border-radius:20px;vertical-align:middle}
+.ok{background:#d7efe2;color:#15553d}.warn{background:#ffedbb;color:#795419}.bad{background:#fce3d7;color:#8a3212}
+.metrics{margin:24px 0;display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid #b9c9c6;padding:16px 0}
+.metrics span{display:block;font-size:12px;color:#456164}.metrics strong{font:normal 31px Georgia,serif}
+.result{background:#103f44;color:#f2faf8;border-radius:14px;padding:24px 27px}
+.result pre{background:#1c5054;color:white;font-size:15px}.result .label{color:#afe7d1}
+details{border:1px solid #ccd8d4;background:#fff;border-radius:9px;margin:10px 0}
+summary{padding:14px 16px;cursor:pointer;font-size:15px}summary b{font:600 14px monospace;color:#14756a;margin-right:4px}
+summary .badge{margin:0 5px}.in{padding:0 16px 6px}.note{border-left:3px solid #d6a639;padding:5px 15px}
+pre{background:#eff3f2;color:#133739;font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap;padding:16px;border-radius:7px}
+table{width:100%;border-collapse:collapse;font-size:13px}td{text-align:left;border-bottom:1px solid #dbe5e2;padding:7px 4px;vertical-align:top}
+td:first-child,td:nth-child(2){font:12px/1.5 monospace;color:#376863}footer{margin-top:35px;border:0}
+@media(max-width:540px){main{padding:20px 14px}.in{padding:0 8px 6px}summary{padding:12px 9px}.result{padding:16px}.metrics{gap:8px}.metrics strong{font-size:21px;overflow-wrap:anywhere}pre{padding:10px}}
+</style><main>
+<header><strong>LIGHTHOUSE</strong><small>VERIFICATION LOG</small><span class="badge ok">Verified</span></header>
+<h1>How many Santiago Metro interchanges suffice to cover every line once or twice?</h1><p>Give a minimum set of distinct two-line transfer stations for each target. Each station counts once for each of its two lines.</p>
+<div class="metrics"><div><strong>3 / 10</strong><span>Agent calls</span></div>
+<div><strong>0 / 0</strong><span>Subdivisions</span></div>
+<div><strong>1</strong><span>Compiled certificates</span></div></div>
+<section class="result"><span class="label">RESULT</span><pre>[[0, 1, 12, 14], [0, 1, 9, 12, 13, 14, 16]]</pre><p>Dynamic programming found 107 minimum sets of 4 stations and 43 minimum sets of 7 stations. Each station contributes two incidences, so achieving the rounded capacity bound proves minimality.</p></section>
+<p class="note">The certificate satisfies the contract pinned in the input. The conclusion is limited to that contract.</p><h2>Adversarial checks</h2><details><summary><span class="badge ok">No confirmed false positive</span> Round 1</summary><div class="in"><strong>Rejected by the predicate</strong><pre>[[0, 6, 14], [0, 1, 9, 12, 13, 14, 16]]</pre><p>The strongest one-site-short candidate leaves a line uncovered.</p><strong>Rejected by the predicate</strong><pre>[[0, 1, 12, 14], [0, 1, 6, 12, 14, 15]]</pre><p>Maximizing coverage with one fewer site misses the second target.</p><strong>Rejected by the predicate</strong><pre>[[0, 0, 1, 12], [0, 1, 9, 12, 13, 14, 16]]</pre><p>A list of the right length repeats a site instead of selecting distinct stations.</p><details><summary>Inspect predicate</summary><div class="in"><p>Two increasing lists of zero-based station IDs. A feasible set must attain the incidence lower bound.</p><pre>len(data[&#x27;edges&#x27;]) == len(data[&#x27;stations&#x27;])
+and all(len(edge) == 2 and 0 &lt;= edge[0] &lt; edge[1] &lt; len(data[&#x27;lines&#x27;]) for edge in data[&#x27;edges&#x27;])
+and islist(answer) and len(answer) == len(data[&#x27;requirements&#x27;])
+and all(islist(row) and all(isint(i) and 0 &lt;= i &lt; len(data[&#x27;edges&#x27;]) for i in row)
+        and all(row[k-1] &lt; row[k] for k in range(1,len(row))) for row in answer)
+and all(len(answer[j]) == (data[&#x27;requirements&#x27;][j]*len(data[&#x27;lines&#x27;])+1)//2
+        and all(sum(1 for i in answer[j] if data[&#x27;edges&#x27;][i][0] == line or data[&#x27;edges&#x27;][i][1] == line)
+            &gt;= data[&#x27;requirements&#x27;][j] for line in range(len(data[&#x27;lines&#x27;])))
+        for j in range(len(data[&#x27;requirements&#x27;])))</pre></div></details></div></details>
+<h2>Run usage</h2><div class="metrics"><div><strong>0</strong><span>Tokens used · 0 limit</span></div><div><strong>USD 0.00</strong><span>Estimated API cost</span></div><div><strong>0</strong><span>API calls</span></div></div><details><summary>Token counts and per-call charges</summary><div class="in"><pre>{
+  &quot;subagents&quot;: 3,
+  &quot;subdivisions&quot;: 0,
+  &quot;input_tokens&quot;: 0,
+  &quot;cached_tokens&quot;: 0,
+  &quot;output_tokens&quot;: 0,
+  &quot;total_tokens&quot;: 0,
+  &quot;cost_usd&quot;: &quot;0.00&quot;,
+  &quot;max_tokens&quot;: 0,
+  &quot;api_calls&quot;: 0,
+  &quot;unconfirmed_reservation&quot;: 0,
+  &quot;known_tokens&quot;: 0,
+  &quot;blocked&quot;: false,
+  &quot;calls&quot;: []
+}</pre></div></details><h2>Research tree</h2>
+<details open><summary><b>R</b> How many Santiago Metro interchanges suffice to cover every line once or twice? <span class="badge ok">Contract satisfied</span></summary><div class="in"><p>Give a minimum set of distinct two-line transfer stations for each target. Each station counts once for each of its two lines.</p><details><summary>Executable contract · input</summary><div class="in"><p>Two increasing lists of zero-based station IDs. A feasible set must attain the incidence lower bound.</p><pre>len(data[&#x27;edges&#x27;]) == len(data[&#x27;stations&#x27;])
+and all(len(edge) == 2 and 0 &lt;= edge[0] &lt; edge[1] &lt; len(data[&#x27;lines&#x27;]) for edge in data[&#x27;edges&#x27;])
+and islist(answer) and len(answer) == len(data[&#x27;requirements&#x27;])
+and all(islist(row) and all(isint(i) and 0 &lt;= i &lt; len(data[&#x27;edges&#x27;]) for i in row)
+        and all(row[k-1] &lt; row[k] for k in range(1,len(row))) for row in answer)
+and all(len(answer[j]) == (data[&#x27;requirements&#x27;][j]*len(data[&#x27;lines&#x27;])+1)//2
+        and all(sum(1 for i in answer[j] if data[&#x27;edges&#x27;][i][0] == line or data[&#x27;edges&#x27;][i][1] == line)
+            &gt;= data[&#x27;requirements&#x27;][j] for line in range(len(data[&#x27;lines&#x27;])))
+        for j in range(len(data[&#x27;requirements&#x27;])))</pre></div></details><details><summary><span class="badge ok">Accepted</span> Attempt 1</summary><div class="in"><p>Dynamic programming found 107 minimum sets of 4 stations and 43 minimum sets of 7 stations. Each station contributes two incidences, so achieving the rounded capacity bound proves minimality.</p><pre>[
+  [
+    0,
+    1,
+    12,
+    14
+  ],
+  [
+    0,
+    1,
+    9,
+    12,
+    13,
+    14,
+    16
+  ]
+]</pre><p>Enumeration of 131,072 subsets found 107 minimum sets for coverage 1, with mandatory stations none and 43 minimum sets for coverage 2, with mandatory stations La Cisterna, Vicuña Mackenna.</p><p class="hash">proofs/R-1.py · SHA-256 852eb72444d4b0b7e5bae110049cbccc99b466cfd8320bb2e44c4e5ac667d516</p></div></details></div></details><h2>Reproducibility</h2>
+<details><summary>Original problem</summary><div class="in"><pre>{
+  &quot;problem&quot;: &quot;How many Santiago Metro interchanges suffice to cover every line once or twice?&quot;,
+  &quot;success&quot;: &quot;Give a minimum set of distinct two-line transfer stations for each target. Each station counts once for each of its two lines.&quot;,
+  &quot;data&quot;: {
+    &quot;lines&quot;: [
+      &quot;1&quot;,
+      &quot;2&quot;,
+      &quot;3&quot;,
+      &quot;4&quot;,
+      &quot;4A&quot;,
+      &quot;5&quot;,
+      &quot;6&quot;
+    ],
+    &quot;stations&quot;: [
+      &quot;San Pablo&quot;,
+      &quot;Los Héroes&quot;,
+      &quot;Universidad de Chile&quot;,
+      &quot;Baquedano&quot;,
+      &quot;Los Leones&quot;,
+      &quot;Tobalaba&quot;,
+      &quot;Puente Cal y Canto&quot;,
+      &quot;Santa Ana&quot;,
+      &quot;Franklin&quot;,
+      &quot;La Cisterna&quot;,
+      &quot;Plaza de Armas&quot;,
+      &quot;Irarrázaval&quot;,
+      &quot;Ñuñoa&quot;,
+      &quot;Plaza Egaña&quot;,
+      &quot;Vicuña Mackenna&quot;,
+      &quot;Vicente Valdés&quot;,
+      &quot;Ñuble&quot;
+    ],
+    &quot;edges&quot;: [
+      [
+        0,
+        5
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        0,
+        5
+      ],
+      [
+        0,
+        6
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        5
+      ],
+      [
+        1,
+        6
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        2,
+        6
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        5,
+        6
+      ]
+    ],
+    &quot;requirements&quot;: [
+      1,
+      2
+    ]
+  },
+  &quot;contract&quot;: {
+    &quot;kind&quot;: &quot;python&quot;,
+    &quot;format&quot;: &quot;Two increasing lists of zero-based station IDs. A feasible set must attain the incidence lower bound.&quot;,
+    &quot;predicate&quot;: &quot;len(data[&#x27;edges&#x27;]) == len(data[&#x27;stations&#x27;])\nand all(len(edge) == 2 and 0 &lt;= edge[0] &lt; edge[1] &lt; len(data[&#x27;lines&#x27;]) for edge in data[&#x27;edges&#x27;])\nand islist(answer) and len(answer) == len(data[&#x27;requirements&#x27;])\nand all(islist(row) and all(isint(i) and 0 &lt;= i &lt; len(data[&#x27;edges&#x27;]) for i in row)\n        and all(row[k-1] &lt; row[k] for k in range(1,len(row))) for row in answer)\nand all(len(answer[j]) == (data[&#x27;requirements&#x27;][j]*len(data[&#x27;lines&#x27;])+1)//2\n        and all(sum(1 for i in answer[j] if data[&#x27;edges&#x27;][i][0] == line or data[&#x27;edges&#x27;][i][1] == line)\n            &gt;= data[&#x27;requirements&#x27;][j] for line in range(len(data[&#x27;lines&#x27;])))\n        for j in range(len(data[&#x27;requirements&#x27;])))&quot;
+  }
+}</pre></div></details><details><summary>Models and budgets</summary><div class="in"><pre>{
+  &quot;backend&quot;: &quot;study&quot;,
+  &quot;models&quot;: [
+    &quot;adversary.py&quot;,
+    &quot;builder.py&quot;,
+    &quot;reviewer.py&quot;,
+    &quot;unused&quot;
+  ],
+  &quot;roles&quot;: {
+    &quot;director&quot;: &quot;unused&quot;,
+    &quot;planner&quot;: &quot;unused&quot;,
+    &quot;builder&quot;: &quot;builder.py&quot;,
+    &quot;adversary&quot;: &quot;adversary.py&quot;,
+    &quot;reviewer&quot;: &quot;reviewer.py&quot;
+  },
+  &quot;limits&quot;: {
+    &quot;max_retries&quot;: 1,
+    &quot;max_meta_depth&quot;: 0,
+    &quot;max_depth&quot;: 0,
+    &quot;max_subdivisions&quot;: 0,
+    &quot;max_subagents&quot;: 10,
+    &quot;max_parallel&quot;: 3,
+    &quot;verify_seconds&quot;: 5,
+    &quot;request_seconds&quot;: 90,
+    &quot;max_tokens&quot;: 0,
+    &quot;max_output_tokens&quot;: 1024
+  },
+  &quot;prices&quot;: {},
+  &quot;distinct_reviewer_model&quot;: false,
+  &quot;programs&quot;: {
+    &quot;adversary&quot;: &quot;5e1a5b4d872bff1fb8e3b392938f2168f8eb5248f34d6422a2fa5735d50d8c7e&quot;,
+    &quot;builder&quot;: &quot;3ea4bf2b6280dcaa3d64be4bfe8df3b1b1fe72c60b9f31cffa9f0fb129cf9dcf&quot;,
+    &quot;reviewer&quot;: &quot;8b8fcc1a4d5a94f468798407a3a7cb9b00d63b34b5f0c546625a3dd802cf1ad0&quot;
+  }
+}</pre></div></details>
+<details><summary>Event log · 14</summary><div class="in"><table><tr><td>1</td><td>R</td><td>start</td><td>How many Santiago Metro interchanges suffice to cover every line once or twice?</td></tr><tr><td>2</td><td>R</td><td>contract</td><td>Contract pinned in input</td></tr><tr><td>3</td><td>R</td><td>agent</td><td>adversary · adversary.py</td></tr><tr><td>4</td><td>R</td><td>probe</td><td>Failed clause: all((len(answer[j]) == (data[&#x27;requirements&#x27;][j] * len(data[&#x27;lines&#x27;]) + 1) // 2 and all((sum((1 for i in answer[j] if data[&#x27;edges&#x27;][i][0] == line or data[&#x27;edges&#x27;][i][1] == line)) &gt;= data[&#x27;requirements&#x27;][j] for line in range(len(data[&#x27;lines&#x27;])))) for j in range(len(data[&#x27;requirements&#x27;]))))</td></tr><tr><td>5</td><td>R</td><td>probe</td><td>Failed clause: all((len(answer[j]) == (data[&#x27;requirements&#x27;][j] * len(data[&#x27;lines&#x27;]) + 1) // 2 and all((sum((1 for i in answer[j] if data[&#x27;edges&#x27;][i][0] == line or data[&#x27;edges&#x27;][i][1] == line)) &gt;= data[&#x27;requirements&#x27;][j] for line in range(len(data[&#x27;lines&#x27;])))) for j in range(len(data[&#x27;requirements&#x27;]))))</td></tr><tr><td>6</td><td>R</td><td>probe</td><td>Failed clause: all((islist(row) and all((isint(i) and 0 &lt;= i &lt; len(data[&#x27;edges&#x27;]) for i in row)) and all((row[k - 1] &lt; row[k] for k in range(1, len(row)))) for row in answer))</td></tr><tr><td>7</td><td>R</td><td>audit</td><td>No confirmed false positive in this round</td></tr><tr><td>8</td><td>R</td><td>plan</td><td>Single pinned study with independent programs</td></tr><tr><td>9</td><td>R</td><td>agent</td><td>builder · builder.py</td></tr><tr><td>10</td><td>R</td><td>compile</td><td>Certificate compiled</td></tr><tr><td>11</td><td>R</td><td>verify</td><td>Valid certificate</td></tr><tr><td>12</td><td>R</td><td>agent</td><td>reviewer · reviewer.py</td></tr><tr><td>13</td><td>R</td><td>review</td><td>Enumeration of 131,072 subsets found 107 minimum sets for coverage 1, with mandatory stations none and 43 minimum sets for coverage 2, with mandatory stations La Cisterna, Vicuña Mackenna.</td></tr><tr><td>14</td><td>R</td><td>finish</td><td>Certificate passed verification and independent review</td></tr></table></div></details>
+<footer><span>LIGHTHOUSE 0.3</span><span>Independent study programs</span></footer></main></html>

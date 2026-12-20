@@ -1,0 +1,14 @@
+{"level":0,"message":"How many Santiago Metro interchanges suffice to cover every line once or twice?","ms":0,"node":"R","phase":"start","seq":1}
+{"message":"Contract pinned in input","ms":0,"node":"R","phase":"contract","seq":2}
+{"agent":"adversary-1","message":"adversary \u00b7 adversary.py","model":"adversary.py","ms":0,"node":"R","phase":"agent","role":"adversary","seq":3}
+{"message":"Failed clause: all((len(answer[j]) == (data['requirements'][j] * len(data['lines']) + 1) // 2 and all((sum((1 for i in answer[j] if data['edges'][i][0] == line or data['edges'][i][1] == line)) >= data['requirements'][j] for line in range(len(data['lines'])))) for j in range(len(data['requirements']))))","ms":172,"node":"R","passed":false,"phase":"probe","seq":4}
+{"message":"Failed clause: all((len(answer[j]) == (data['requirements'][j] * len(data['lines']) + 1) // 2 and all((sum((1 for i in answer[j] if data['edges'][i][0] == line or data['edges'][i][1] == line)) >= data['requirements'][j] for line in range(len(data['lines'])))) for j in range(len(data['requirements']))))","ms":214,"node":"R","passed":false,"phase":"probe","seq":5}
+{"message":"Failed clause: all((islist(row) and all((isint(i) and 0 <= i < len(data['edges']) for i in row)) and all((row[k - 1] < row[k] for k in range(1, len(row)))) for row in answer))","ms":241,"node":"R","passed":false,"phase":"probe","seq":6}
+{"message":"No confirmed false positive in this round","ms":241,"node":"R","phase":"audit","seq":7}
+{"message":"Single pinned study with independent programs","ms":241,"node":"R","phase":"plan","seq":8}
+{"agent":"builder-2","message":"builder \u00b7 builder.py","model":"builder.py","ms":241,"node":"R","phase":"agent","role":"builder","seq":9}
+{"attempt":1,"message":"Certificate compiled","ms":269,"node":"R","phase":"compile","seq":10,"sha256":"852eb72444d4b0b7e5bae110049cbccc99b466cfd8320bb2e44c4e5ac667d516"}
+{"accepted":true,"attempt":1,"message":"Valid certificate","ms":291,"node":"R","phase":"verify","seq":11}
+{"agent":"reviewer-3","message":"reviewer \u00b7 reviewer.py","model":"reviewer.py","ms":291,"node":"R","phase":"agent","role":"reviewer","seq":12}
+{"accepted":true,"message":"Enumeration of 131,072 subsets found 107 minimum sets for coverage 1, with mandatory stations none and 43 minimum sets for coverage 2, with mandatory stations La Cisterna, Vicu\u00f1a Mackenna.","ms":516,"node":"R","phase":"review","seq":13,"stage":"proof"}
+{"message":"Certificate passed verification and independent review","ms":516,"node":"R","phase":"finish","seq":14,"status":"verified"}

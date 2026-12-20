@@ -1,0 +1,113 @@
+{
+  "problem": "How many Santiago Metro interchanges suffice to cover every line once or twice?",
+  "success": "Give a minimum set of distinct two-line transfer stations for each target. Each station counts once for each of its two lines.",
+  "data": {
+    "lines": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "4A",
+      "5",
+      "6"
+    ],
+    "stations": [
+      "San Pablo",
+      "Los Héroes",
+      "Universidad de Chile",
+      "Baquedano",
+      "Los Leones",
+      "Tobalaba",
+      "Puente Cal y Canto",
+      "Santa Ana",
+      "Franklin",
+      "La Cisterna",
+      "Plaza de Armas",
+      "Irarrázaval",
+      "Ñuñoa",
+      "Plaza Egaña",
+      "Vicuña Mackenna",
+      "Vicente Valdés",
+      "Ñuble"
+    ],
+    "edges": [
+      [
+        0,
+        5
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        0,
+        5
+      ],
+      [
+        0,
+        6
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        5
+      ],
+      [
+        1,
+        6
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        2,
+        6
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        5,
+        6
+      ]
+    ],
+    "requirements": [
+      1,
+      2
+    ]
+  },
+  "contract": {
+    "kind": "python",
+    "format": "Two increasing lists of zero-based station IDs. A feasible set must attain the incidence lower bound.",
+    "predicate": "len(data['edges']) == len(data['stations'])\nand all(len(edge) == 2 and 0 <= edge[0] < edge[1] < len(data['lines']) for edge in data['edges'])\nand islist(answer) and len(answer) == len(data['requirements'])\nand all(islist(row) and all(isint(i) and 0 <= i < len(data['edges']) for i in row)\n        and all(row[k-1] < row[k] for k in range(1,len(row))) for row in answer)\nand all(len(answer[j]) == (data['requirements'][j]*len(data['lines'])+1)//2\n        and all(sum(1 for i in answer[j] if data['edges'][i][0] == line or data['edges'][i][1] == line)\n            >= data['requirements'][j] for line in range(len(data['lines'])))\n        for j in range(len(data['requirements'])))"
+  }
+}
