@@ -5,7 +5,8 @@ from pathlib import Path
 from .config import goal
 from .engine import meta_target, payload
 from .kernel import contract, encode, require
-from .proof import Compiler, Verifier, digest, render
+from .proof import Compiler, Verifier, digest, proof_path, render
+from .tree import check_tree
 
 
 def replay(source, directory):
@@ -14,13 +15,19 @@ def replay(source, directory):
     source = goal(source)
     anchored = "contract" in source
     state = "verified" if anchored else "conditional"
-    require(result["version"] == 2 and result["status"] == state, "Incomplete report or invalid state")
+    require(result["version"] in (2, 3) and result["status"] == state, "Incomplete report or invalid state")
     require(result["basis"] == ("input" if anchored else "proposed"), "Inconsistent provenance")
     root = result["root"]
     require(encode(root["goal"]) == encode(source), "Input problem changed")
+    if result["version"] == 3:
+        check_tree(result, directory)
     verifier, visited = Verifier(), []
 
     def walk(n, name, level):
+        root_node = name == "R"
+        if result["version"] == 3:
+            # The tree check derives every ID including hypothesis suffixes.
+            name = n["id"]
         require(name == n["id"] and level == n["level"] and n["status"] == "verified",
                 f"Invalid node at {name}")
         spec = contract(n["contract"], level)
@@ -41,7 +48,7 @@ def replay(source, directory):
                 if accepted and audit["cleared"]:
                     require(probe["legitimate"] is True, "Unresolved counterexample")
         if "contract" in n["goal"]:
-            require(name == "R" and n["origin"] == "input" and n["meta"] is None
+            require(root_node and n["origin"] == "input" and n["meta"] is None
                     and encode(source["contract"]) == encode(spec), "Pinned contract changed")
         elif n["meta"] is not None:
             require(n["origin"] == "meta" and encode(n["meta"]["answer"]) == encode(spec),
@@ -61,7 +68,7 @@ def replay(source, directory):
             if att["stage"] == "compile":
                 require(i < len(attempts), "Missing final compiled proof")
                 continue
-            relative = f"proofs/{name}-{i}.py"
+            relative = proof_path(name, i)
             require(att["file"] == relative, "Certificate path changed")
             code = (directory / relative).read_bytes()
             require(digest(code) == att["sha256"], "File changed " + relative)

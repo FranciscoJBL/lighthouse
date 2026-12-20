@@ -1,8 +1,11 @@
 """Bind the editorial narrative to a replayed evidence bundle without running study programs."""
 
 import json
+import re
 from pathlib import Path
 
+from .config import goal
+from .tree import check_tree, inline, outcome_text, task_index
 from .kernel import encode, require
 from .proof import digest
 from .replay import replay
@@ -17,14 +20,17 @@ def manuscript(directory):
     directory = Path(directory)
     data = json.loads(read(directory / "problem.json"))
     src = directory / "results"
-    receipt = replay(data, src)
-    result = json.loads(read(src / "report.json"))
-    require(receipt["status"] == "verified", "An editorial submission needs a pinned criterion")
-    programs = Programs(directory)
-    require(programs.fingerprints == result["settings"].get("programs"), "Study programs differ from the recorded run")
     notes = read(directory / "analysis.md").strip()
     for section in ("Abstract", "Method", "Results", "Limitations", "Sources"):
         require(f"\n## {section}\n" in notes, f"Missing editorial section {section}")
+    result = json.loads(read(src / "report.json"))
+    if result["version"] == 3:
+        return record(directory, data, result, notes)
+    # Preserve byte-for-byte manuscript support for v0.3 submissions.
+    receipt = replay(data, src)
+    require(receipt["status"] == "verified", "An editorial submission needs a pinned criterion")
+    programs = Programs(directory)
+    require(programs.fingerprints == result["settings"].get("programs"), "Study programs differ from the recorded run")
     root = result["root"]
     require(root["audits"] and root["audits"][-1]["probes"], "Missing concrete challenges")
     probes = root["audits"][-1]["probes"]
@@ -68,4 +74,126 @@ The study used {usage['subagents']} local role invocations, zero model API calls
 | --- | --- |
 | Canonical input | `{ident}` |
 | Executable certificate | `{proof_hash}` |
+"""
+
+
+def usage_text(usage):
+    def value(key):
+        x = usage.get(key)
+        return str(x) if x is not None else "unknown"
+    web = (f"{value('web_searches')} searches via {value('web_provider')}. "
+           if usage.get("web_provider") else "")
+    return (web + f"{value('subagents')} role calls · {value('api_calls')} model API calls · "
+            f"{value('total_tokens')} tokens · estimated USD {value('cost_usd')}. "
+            "External tools, subscriptions and editorial work are outside the ledger.")
+
+
+def record(directory, data, result, notes):
+    root, mode, settings = result["root"], result["mode"], result["settings"]
+    status, usage = result["status"], result["usage"]
+    source = directory / "results"
+    success = status in ("verified", "conditional")
+    if success:
+        replay(data, source)
+        require(root["audits"] and root["audits"][-1]["probes"], "Missing concrete challenges")
+    else:
+        require(status in ("unverifiable", "failed", "exhausted") and root["status"] == status
+                and encode(root["goal"]) == encode(goal(data)), "Incomplete or inconsistent record")
+        check_tree(result, source)
+    path = f"problems/{directory.name}"
+    lines = [notes, "", "## Verification record", "",
+             f'**{mode.capitalize()} · {status}**', "", outcome_text(root), ""]
+    if status == "verified":
+        lines.append("The answer passed the fixed input criterion. Its correspondence to the question needs human review.")
+    elif status == "conditional":
+        lines.append("The certificate passed a proposed rule. Semantic approval and a separate pinned run are pending.")
+    else:
+        lines.append("No answer was certified. The task inventory was checked. This outcome does not establish impossibility.")
+    if mode == "research":
+        lines.extend(["", "## Hypothesis history", ""])
+        for n in [*root["prior"], root]:
+            lines.append(f'- **{n["id"]}** · {inline(n.get("hypothesis", "No proposal"))} '
+                         f'({n["status"]}) — {outcome_text(n)}')
+        lines.extend(["", "Failure to solve the task does not by itself refute the proposed hypothesis."])
+    lines.extend(["", "## Task reports and artifacts", "", task_index(result),
+                  "", "## Evidence and reproduction", "", usage_text(usage), "",
+                  "[Input](problem.json) · [Run record](results/report.json) · [Events](results/events.jsonl)",
+                  "", f'Canonical input SHA-256 `{digest(encode(data).encode())}`'])
+    if success:
+        proof = root["attempts"][-1]
+        lines.extend(["", f'[Certificate](results/{proof["file"]}) · SHA-256 `{proof["sha256"]}`',
+                      "", "### Boundary checks", ""])
+        for probe in root["audits"][-1]["probes"]:
+            outcome = "Accepted after review" if probe["passed"] else "Rejected"
+            lines.append(f'- {inline(probe["reason"])} **{outcome}.**')
+        lines.extend(["", "Replay checks the accepted path and the task inventory. Inspect earlier trials separately.",
+                      "", "```sh", f"python -m lighthouse replay {path}/problem.json {path}/results", "```"])
+    if settings["backend"] == "study":
+        programs = Programs(directory, mode)
+        require(programs.fingerprints == settings.get("programs"), "Study programs changed")
+        require(usage["api_calls"] == 0 and usage["total_tokens"] == 0, "Unexpected program accounting")
+        web_flag = ""
+        if "web" in settings:
+            web_flag = '--web-config "$WEB_CONFIG" '
+            lines.extend(["", "Set WEB_CONFIG to a reviewed copy of the web policy under settings.web in the "
+                          "run record. New searches may incur separate charges and return different records."])
+        lines.extend(["", " · ".join(f"[{k.capitalize()}]({k}.py)" for k in programs.roles), "",
+                      "Inspect the programs and dependencies before recomputing in a new directory.", "",
+                      "```sh", f"python -m lighthouse study {path} --mode {mode} {web_flag}"
+                      f'--max-hypotheses {settings["limits"]["max_hypotheses"]} '
+                      f'--max-subagents {settings["limits"]["max_subagents"]} --out runs/{directory.name}', "```"])
+    else:
+        lines.extend(["", "Consult the run record for models, budgets and decisions. "
+                      "Replay does not repeat model calls or attest to the source data."])
+    return "\n".join(lines) + "\n"
+
+
+def pull_request(directory, repo, revision):
+    """Produce a portable PR body with links to the contributor's exact GitHub revision."""
+    require(re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo)
+            and re.fullmatch(r"[0-9a-f]{40}", revision), "Expected owner/repo and a full commit SHA")
+    directory = Path(directory)
+    require(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", directory.name), "Invalid problem slug")
+    body = manuscript(directory)
+    require(read(directory / "REPORT.md") == body, "Regenerate REPORT.md before requesting review")
+    result = json.loads(read(directory / "results/report.json"))
+    require(result["version"] == 3, "Recompute legacy runs before requesting a task tree")
+    prefix = f"https://github.com/{repo}/blob/{revision}/problems/{directory.name}/"
+    def section(name):
+        return body.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0].strip()
+    root = result["root"]
+    status = result["status"]
+    check = (f'python -m lighthouse replay problems/{directory.name}/problem.json problems/{directory.name}/results'
+             if status in ("conditional", "verified") else f"python -m lighthouse paper problems/{directory.name}")
+    return f"""## {inline(root['goal']['problem'])}
+
+**{result['mode'].capitalize()} · {status}**
+
+{section("Abstract")}
+
+[Read the report]({prefix}REPORT.md) · [Inspect the inputs]({prefix}problem.json) · [Check the run]({prefix}results/report.json)
+
+## Task reports and artifacts
+
+{task_index(result, prefix + "results/")}
+
+## Method
+
+{section("Method")}
+
+## What needs review
+
+{section("Limitations")}
+
+Please check the criterion, the independent method and the source material before deciding whether to integrate this work.
+
+## Reproduce the check
+
+Check out `{revision}` and inspect the code first.
+
+```sh
+{check}
+```
+
+{usage_text(result['usage'])}
 """

@@ -35,6 +35,11 @@ def digest(code):
     return hashlib.sha256(code).hexdigest()
 
 
+def proof_path(name, attempt):
+    key = name if len(name) <= 200 else digest(name.encode())
+    return f"proofs/{key}-{attempt}.py"
+
+
 class Verifier:
     def check(self, payload, code, timeout=5):
         # Rebuild from data before executing any bytes supplied by a report.

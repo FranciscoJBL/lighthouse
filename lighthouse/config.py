@@ -5,7 +5,8 @@ import math
 from .kernel import bounded, encode, require
 
 
-ROLES = ("director", "planner", "builder", "adversary", "reviewer")
+MODES = ("build", "research")
+ROLES = ("hypothesizer", "director", "planner", "builder", "adversary", "reviewer")
 
 
 def goal(raw, *, child=False):
@@ -20,6 +21,7 @@ def goal(raw, *, child=False):
 
 @dataclass(frozen=True)
 class Limits:
+    max_hypotheses: int = 3
     max_retries: int = 2
     max_meta_depth: int = 2
     max_depth: int = 5
@@ -35,16 +37,19 @@ class Limits:
     def parse(cls, raw):
         require(type(raw) is dict and set(raw) <= set(asdict(cls())), "Unknown limit")
         lim = cls(**raw)
-        maxima = (30, 12, 32, 1000, 10000, 64, 120, 1800, 10**9, 10**6)
+        maxima = (20, 30, 12, 32, 1000, 10000, 64, 120, 1800, 10**9, 10**6)
         for (k, v), top in zip(asdict(lim).items(), maxima):
-            minimum = 1 if k in ("max_parallel", "verify_seconds", "request_seconds", "max_output_tokens") else 0
+            minimum = 1 if k in ("max_hypotheses", "max_parallel", "verify_seconds", "request_seconds", "max_output_tokens") else 0
             require(type(v) is int and minimum <= v <= top, f"{k} out of range [{minimum}, {top}]")
         return lim
 
 
 def config(raw):
-    require(type(raw) is dict and set(raw) <= {"backend", "models", "roles", "limits",
+    require(type(raw) is dict and set(raw) <= {"web", "trace", "mode", "backend", "models", "roles", "limits",
             "distinct_reviewer_model", "endpoint", "key_env", "prices"}, "Invalid configuration")
+    require(raw.get("trace", "full") in ("full", "metadata"), "Unknown trace level")
+    mode = raw.get("mode", "build")
+    require(mode in MODES, "Choose build or research mode")
     backend = raw.get("backend", "custom")
     require(backend in ("custom", "chat"), "Unsupported backend")
     models = raw.get("models", ["local"] if backend == "custom" else [])
@@ -57,7 +62,9 @@ def config(raw):
     distinct = raw.get("distinct_reviewer_model", False)
     require(type(distinct) is bool, "distinct_reviewer_model must be boolean")
     if distinct:
-        require(backend != "custom" and roles["reviewer"] not in (roles[k] for k in ROLES[:-1]),
+        other_models = {m for k, m in roles.items() if k != "reviewer"
+                        and (k != "hypothesizer" or mode == "research")}
+        require(backend != "custom" and roles["reviewer"] not in other_models,
                 "Reviewer requires a distinct model")
     prices = raw.get("prices", {})
     require(type(prices) is dict and set(prices) <= set(models), "Unknown model in prices")
@@ -66,7 +73,7 @@ def config(raw):
                 and all(type(n) in (int, float) and 0 <= n <= 10**9 and math.isfinite(n)
                         for n in rate.values()), "Expected nonnegative USD rates per million tokens")
     limits = Limits.parse(raw.get("limits", {}))
-    return {**raw, "prices": prices, "backend": backend, "roles": roles, "models": models,
+    return {**raw, "mode": mode, "prices": prices, "backend": backend, "roles": roles, "models": models,
             "limits": asdict(limits), "distinct_reviewer_model": distinct}
 
 
@@ -77,7 +84,7 @@ class Exhausted(Exception):
 class Scope:
     """All reservations are synchronous on one asyncio event loop."""
 
-    keys = ("max_subagents", "max_subdivisions", "max_depth", "max_meta_depth", "max_retries")
+    keys = ("max_subagents", "max_subdivisions", "max_depth", "max_meta_depth", "max_retries", "max_hypotheses")
 
     def __init__(self, limits, parent=None):
         self.parent = parent
@@ -102,7 +109,7 @@ class Scope:
     def narrow(self, caps):
         require(type(caps) is dict and set(caps) <= set(self.keys), "Unknown local quota")
         for k, v in caps.items():
-            require(type(v) is int and v >= 0, "Invalid local quota")
+            require(type(v) is int and v >= (1 if k == "max_hypotheses" else 0), "Invalid local quota")
             self.cap[k] = min(self.cap[k], v + self.used.get(k, 0))
 
     def descend(self, meta, caps):

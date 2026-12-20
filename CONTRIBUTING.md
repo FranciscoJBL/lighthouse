@@ -1,32 +1,77 @@
-# Proposing research
+# Contributing to Lighthouse
 
-One question belongs to one branch, one directory and one pull request. A human decides whether to integrate the result. Framework maintenance belongs in a separate change.
+A submission answers one question or delivers one construction. A person takes responsibility for the claim and a different person decides whether to merge it. Code, documentation, PRs and manuscripts are written in English.
 
-1. Fetch main and create `research/<slug>` from the current upstream main. Use a lowercase, hyphenated slug. Keep every study file under `problems/<slug>/`.
-2. State the decision, scope and falsifiable criterion in `problem.json`. Record the data owner, stable URL, version, observation period, transcription or extraction procedure and exclusions. Confirm that the material can be published.
-3. Implement `adversary.py`, `builder.py` and `reviewer.py` as separate programs. Use a different method for review. Return JSON over standard output. Inspect [the program interface](lighthouse/study.py). The adversary must provide at least one concrete challenge. Do not embed an expected answer in the predicate.
-4. Run the computation and preserve its complete results. Examine discrepancies, quantify sensitivity and document negative findings. Write `analysis.md` in English with a title and sections named Abstract, Method, Results, Limitations and Sources. Include a clear boundary between what is certified and what depends on external evidence.
-5. Generate the publication manuscript, inspect it, commit the branch and run the submission check. The check verifies branch scope, input, evidence, program fingerprints and manuscript consistency. It cannot evaluate scientific novelty or authorize publication.
-6. Push the branch and open a non-draft PR against main. Include the finding in the title, link the manuscript, give the independent method and strongest caveat, and invite a specific review decision. Do not merge your own study. Supply a readable copy of the report to the requester.
+## Who does what?
 
-## Command sequence
+| Participant | Responsibilities |
+| --- | --- |
+| Everyone | Preserve the goal, use attributable inputs, publish reproducible methods, record failures and respect the budget. |
+| Author | Define success, decide whether data may be shared, inspect programs, disclose assistance and stand behind every claim. |
+| Coding assistant | Follow [AGENTS.md](AGENTS.md), keep evidence with its task, report tool usage and return the manuscript for review. |
+| Reviewer | Inspect the criterion, check inputs against sources, replay evidence and independently examine the most consequential result. |
+| Maintainer | Resolve scientific and engineering objections before integration. Keep research and framework changes separate. |
 
-Set SLUG, QUESTION and SUMMARY to the research slug, a plain-language title and the path of a prepared English PR description outside the study. Run from the repository root. Use a fresh output path for a rerun. Review all code before executing it.
+## Bring your own assistant
+
+Work from the repository root. [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md`. [Claude Code](https://code.claude.com/docs/en/memory) imports it through `CLAUDE.md` and [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) through `GEMINI.md`. Other assistants can read the same instructions explicitly. Check that the assistant understands the mode and the review boundary before delegating work.
+
+A useful first request is “Read AGENTS.md and CONTRIBUTING.md. Inspect the source of my question. Propose a falsifiable test, a separate review method and a spending limit. Flag any missing permission or evidence before running anything.”
+
+There are two independent ways to participate. A coding assistant can write or audit local programs and reports using its own session. Running the built-in chat client separately requires an explicitly configured compatible endpoint. Local authorship does not connect a subscription to the orchestration engine. Keep account keys out of the repository. An ordinary Python contributor can do the entire local workflow without a model account.
+
+## Branch and input
+
+Use `build/<slug>` for a specified deliverable or `research/<slug>` for a question that calls for alternative hypotheses. Use a lowercase hyphenated slug and keep all changes under `problems/<slug>/`. Framework work belongs on a feature or fix branch with tests and its own PR.
+
+The commands assume a checkout with the upstream main branch on `origin`. In a fork, fetch the upstream repository's main branch, use that ref as the base and push to your fork. Set `MODE`, `SLUG`, `HEAD_REPO` (the owner/repository of your branch) and `TITLE` in your shell.
 
 ```sh
 git fetch origin main
-git switch -c "research/$SLUG" origin/main
+git switch -c "$MODE/$SLUG" origin/main
 D="problems/$SLUG"
 mkdir -p "$D"
-# Prepare the input, sources, independent programs and analysis.
-python -m lighthouse study "$D" --out "$D/results"
-python -m lighthouse replay "$D/problem.json" "$D/results"
-python -m lighthouse paper "$D" --out "$D/REPORT.md"
-git add "$D"
-git commit -m "$QUESTION"
-python -m lighthouse.submission
-git push --set-upstream origin "research/$SLUG"
-gh pr create --base main --head "research/$SLUG" --title "$QUESTION" --body-file "$SUMMARY"
 ```
 
-The submission check is local. Repository owners can additionally require review under their GitHub branch rules. Do not run unreviewed programs automatically on a privileged runner.
+Write `problem.json` with `problem`, `success`, optional `data` and an optional fixed `contract`. Document data owner, stable URL, version, observation dates, extraction and exclusions. Publish only material you have permission to share. An executable check must use the answer and must not contain a preselected result.
+
+## Run one path
+
+**Local programs.** Supply a fixed rule and separate `adversary.py`, `builder.py` and `reviewer.py` programs. Research adds `hypothesizer.py`. Use a different algorithm for review. See the [role and file protocol](docs/protocol.md). Review all code and dependencies before running it.
+
+```sh
+python -m lighthouse study "$D" --mode "$MODE" --out "$D/results"
+```
+
+**Model-driven investigation or construction.** Select an approved provider, model allowlist and limits in a private configuration file. This path can delegate subcases and search for executable rules.
+
+```sh
+python -m lighthouse run "$D/problem.json" --config "$CONFIG" --mode "$MODE" --out "$D/results"
+```
+
+Use a fresh output directory for each run. Inspect the exit status before continuing. For verified or conditional results, run `python -m lighthouse replay "$D/problem.json" "$D/results"`. A conditional result needs inspection of the rule before a separate pinned run. Include a concrete adversarial check in any successful submission. For an unresolved result, document the stopping condition. Operational errors must be corrected before submission.
+
+## Prepare the manuscript and human review
+
+Inspect the [task tree and conversation history](docs/observability.md) locally. Keep `.lighthouse/` out of the PR. Check `tree.json`, the task reports and any excerpts for sensitive material. For a claim of prior consensus, inspect both sources, their independence, the scope of the claim and the review rationale. Disclose web queries and external costs in aggregate.
+
+Write `analysis.md` with a title and level-two headings `Abstract`, `Method`, `Results`, `Limitations` and `Sources`. Include the practical implication, testable prediction, negative evidence and scope. Explain what the certificate covers and what needs a fresh calculation. Disclose any local assistant or model use outside the ledger. Inspect every generated attachment. Files excluded by Git ignore rules need particular scrutiny. Never force-add sensitive evidence.
+
+```sh
+python -m lighthouse paper "$D" --out "$D/REPORT.md"
+git add -- "$D"
+git diff --cached --stat
+git commit -m "$TITLE"
+python -m lighthouse.submission --base origin/main
+BODY=$(mktemp)
+python -m lighthouse pr "$D" --repo "$HEAD_REPO" > "$BODY"
+```
+
+Read the generated PR body, add a specific question and check all links against the commit you will push. Rebuild stale reports and regenerate the PR body after changing the revision. A long submission can link the complete index from the PR. The local check inspects the branch, scope, committed evidence and manuscript. It cannot grant peer approval or enforce GitHub branch protection.
+
+```sh
+git push --set-upstream origin "$MODE/$SLUG"
+gh pr create --repo FranciscoJBL/lighthouse --base main --title "$TITLE" --body-file "$BODY"
+```
+
+For a fork, specify `--head YOUR_ACCOUNT:BRANCH` in the PR command. Send the report to the requester. Leave the PR open for a human reviewer and do not enable automatic merging.
