@@ -105,33 +105,43 @@ class Monitor:
         if phase == "evidence":
             evidence = clean(n["evidence"][-1])
             update["evidence"] = evidence
+            task = {**update, "id": base}
             if evidence["confidence"] == "high":
-                update.update(status="known", known_solution=evidence)
+                task.update(status="known", known_solution=evidence)
             if key == base:
-                self.publish(update)
+                self.publish(task)
             else:
-                self.publish(update, {**update, "id": base})
+                self.publish(update, task)
+            return
+        if phase in ("strategy", "alternative", "budget", "regression", "overturned", "reuse"):
+            fields = ("case", "passed", "branches", "finish", "per_child", "parent_tokens")
+            detail = event.get("proposal") or event.get("source") or {k: event[k] for k in fields if k in event}
+            update[phase] = clean(detail)
+            self.publish(update)
             return
         if phase == "hypothesis":
             update.update(hypothesis=clean(n["hypothesis"]), test=clean(n["test"]))
         elif phase == "finish":
-            state = n["status"]
-            if state == "verified" and base == "R" and "contract" not in n["goal"]:
-                state = "conditional"
+            state = n.get("claims", {}).get("solution", n["status"])
             update.update(status=state, finished=self.ms, reason=clean(n["reason"]),
                           attempts=len(n["attempts"]), origin=n.get("origin"),
                           files=[a["name"] for a in n["artifacts"]])
             if "answer" in n:
                 update.update(explanation=clean(n["explanation"]), answer=clean(n["answer"]))
-            if state in ("conditional", "verified") and "known_solution" in self.nodes[key]:
-                update.update(status="known", outcome=state)
-            if key != base and not event["retry"]:
-                task = {**update, "id": base, "selected": key}
-                if state in ("conditional", "verified") and "known_solution" in self.nodes[base]:
-                    task.update(status="known", outcome=state)
-                self.publish(update, task)
-            else:
+            for field in ("claims", "check", "reuse", "strategies", "alternatives"):
+                if field in n:
+                    update[field] = clean(n[field])
+            task = {**update, "id": base}
+            if state in ("conditional", "verified") and "known_solution" in self.nodes[base]:
+                task.update(status="known", outcome=state)
+            if key != base and "hypothesis" in n.get("claims", {}):
+                update.update(status=n["claims"]["hypothesis"], outcome=state)
+            if key == base:
+                self.publish(task)
+            elif event["retry"]:
                 self.publish(update)
+            else:
+                self.publish(update, {**task, "selected": key})
             self.pending.pop(key, None)
             return
         elif phase == "agent":
@@ -151,7 +161,9 @@ class Monitor:
         for n in chain((self.nodes[key],), others):
             row = {k: v[:180] if isinstance(v, str) else v for k, v in n.items()
                    if k in ("id", "parent", "kind", "status", "depth", "problem", "hypothesis",
-                            "reason", "test", "diagnostic", "selected")}
+                            "reason", "test", "diagnostic", "selected", "outcome")}
+            if "reuse" in n:
+                row["reused_from"] = n["reuse"]["node"]
             if "known_solution" in n:
                 row["known_solution"] = n["known_solution"]["claim"][:180]
             length = len(encode(row)) + 1
@@ -181,6 +193,10 @@ class Monitor:
         for note in self.pending.get(key, {}).pop(role, []):
             self.message(key, "note", note["from"], agent, note["text"], phase=phase, call=agent)
         owners = self.origins.get(key, {})
+        if "strategy" in body:
+            idea = body["strategy"]
+            self.message(key, "handoff", idea["sender"], agent, idea, phase=phase, call=agent,
+                         source_node=idea["trial"])
 
         def deliver(sender, fields, source=key):
             values = {name: body[name] for name in fields if name in body}
@@ -191,13 +207,14 @@ class Monitor:
         deliver(owners.get("hypothesizer"), ("hypothesis", "test"))
         if n.get("origin") == "meta":
             source = n["meta"]["id"]
-            deliver(self.origins[source].get("builder"), ("contract",), source)
+            deliver(self.origins[source].get("builder", "certificate"), ("contract",), source)
         elif n.get("target_check"):
             deliver(owners.get("builder"), ("contract",))
         elif n.get("origin") != "input":
             deliver(owners.get("director"), ("contract",))
         if role == "reviewer" and phase == "proof":
-            deliver(owners.get("builder"), ("answer", "explanation"))
+            source = n["attempts"][-1].get("reuse") if n.get("attempts") else None
+            deliver("certificate" if source else owners.get("builder"), ("answer", "explanation"))
         elif role == "reviewer" and phase == "challenge":
             deliver(owners.get("adversary"), ("answer",))
         if (role == "builder" and (body.get("previous") or {}).get("stage") == "review"
@@ -207,7 +224,7 @@ class Monitor:
                          phase=phase, call=agent)
         if role == "builder" and body.get("children"):
             for child, result in zip(n["children"], body["children"]):
-                sender = self.origins[child["id"]]["builder"]
+                sender = "certificate" if "reuse" in child else self.origins[child["id"]]["builder"]
                 self.message(key, "handoff", sender, agent, result, phase=phase, call=agent,
                              source_node=child["id"])
 

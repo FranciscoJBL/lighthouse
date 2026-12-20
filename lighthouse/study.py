@@ -48,6 +48,8 @@ class Programs:
             arg.update(hypothesis=ctx["hypothesis"], test=ctx["test"])
         if role == "builder":
             arg["previous"] = ctx["previous"]
+        if role in ("builder", "hypothesizer") and "strategy" in ctx:
+            arg["strategy"] = ctx["strategy"]
         if role == "hypothesizer" and "tree" in ctx:
             arg["tree"] = ctx["tree"]
         if role != "reviewer" and "inbox" in ctx:

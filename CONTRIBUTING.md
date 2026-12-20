@@ -12,6 +12,10 @@ A submission answers one question or delivers one construction. A person takes r
 | Reviewer | Inspect the criterion, check inputs against sources, replay evidence and independently examine the most consequential result. |
 | Maintainer | Resolve scientific and engineering objections before integration. Keep research and framework changes separate. |
 
+## Changing the framework
+
+Start with the behavior that should emerge. Check whether an existing rule or the removal of a constraint already produces it. Prefer a small reusable rule and describe its interaction with at least one existing constraint. Show a case where it could fail. If the behavior needs explicit enforcement, explain why. This applies to framework design. Contributors retain control over the methods used in individual studies. See [coordination and evidence](docs/coordination.md).
+
 ## Bring your own assistant
 
 Work from the repository root. [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md`. [Claude Code](https://code.claude.com/docs/en/memory) imports it through `CLAUDE.md` and [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) through `GEMINI.md`. Other assistants can read the same instructions explicitly. Check that the assistant understands the mode and the review boundary before delegating work.
@@ -52,6 +56,8 @@ python -m lighthouse run "$D/problem.json" --config "$CONFIG" --mode "$MODE" --o
 Use a fresh output directory for each run. Inspect the exit status before continuing. For verified or conditional results, run `python -m lighthouse replay "$D/problem.json" "$D/results"`. A conditional result needs inspection of the rule before a separate pinned run. Include a concrete adversarial check in any successful submission. For an unresolved result, document the stopping condition. Operational errors must be corrected before submission.
 
 ## Prepare the manuscript and human review
+
+Disclose imported archives and counterexamples, decisions on disputed cases and any reuse. Check the source of each transferred witness and review the regression inventory before publishing. State which predictions were tested separately and which claims remain assumptions.
 
 Inspect the [task tree and conversation history](docs/observability.md) locally. Keep `.lighthouse/` out of the PR. Check `tree.json`, the task reports and any excerpts for sensitive material. For a claim of prior consensus, inspect both sources, their independence, the scope of the claim and the review rationale. Disclose web queries and external costs in aggregate.
 

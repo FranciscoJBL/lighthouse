@@ -3,29 +3,30 @@
 import json
 from pathlib import Path
 from .config import goal
+from .coordination import fingerprint, target_id
 from .engine import meta_target, payload
 from .kernel import contract, encode, require
 from .proof import Compiler, Verifier, digest, proof_path, render
 from .tree import check_tree
 
 
-def replay(source, directory):
+def replay(source, directory, *, _record=None):
     directory = Path(directory)
-    result = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    result = _record if _record is not None else json.loads((directory / "report.json").read_text(encoding="utf-8"))
     source = goal(source)
     anchored = "contract" in source
     state = "verified" if anchored else "conditional"
-    require(result["version"] in (2, 3) and result["status"] == state, "Incomplete report or invalid state")
+    require(result["version"] in (2, 3, 4) and result["status"] == state, "Incomplete report or invalid state")
     require(result["basis"] == ("input" if anchored else "proposed"), "Inconsistent provenance")
     root = result["root"]
     require(encode(root["goal"]) == encode(source), "Input problem changed")
-    if result["version"] == 3:
+    if result["version"] >= 3:
         check_tree(result, directory)
     verifier, visited = Verifier(), []
 
     def walk(n, name, level):
         root_node = name == "R"
-        if result["version"] == 3:
+        if result["version"] >= 3:
             # The tree check derives every ID including hypothesis suffixes.
             name = n["id"]
         require(name == n["id"] and level == n["level"] and n["status"] == "verified",
@@ -36,15 +37,21 @@ def replay(source, directory):
         for audit in n["audits"]:
             contract(audit["contract"], level)
             for probe in audit["probes"]:
+                if "regression" in probe:
+                    require(probe["regression"] == fingerprint([target_id(n), probe["answer"]]),
+                            "Regression belongs to a different target")
                 test = {**payload(n, probe["answer"]), "contract": audit["contract"]}
                 try:
                     code = Compiler().build(test)
                 except (ValueError, SyntaxError, TypeError, RecursionError):
                     require(probe["compiled"] is False and not probe["passed"], "Incorrect compile record")
+                    require("regression" not in probe or not audit["cleared"], "Uncompiled regression")
                     continue
                 require(probe["compiled"] and digest(code) == probe["sha256"], "Changed adversarial probe")
-                accepted, _ = verifier.check(test, code)
+                accepted, diagnostic = verifier.check(test, code)
                 require(accepted is probe["passed"], "Adversarial probe outcome changed")
+                if "regression" in probe and audit["cleared"] and not accepted:
+                    require(diagnostic.startswith(("Failed clause:", "Case ")), "Inconclusive regression")
                 if accepted and audit["cleared"]:
                     require(probe["legitimate"] is True, "Unresolved counterexample")
         if "contract" in n["goal"]:

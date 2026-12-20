@@ -1,0 +1,159 @@
+"""Task-scoped proposals, target-specific regressions and reusable certificates."""
+
+import json
+import re
+from pathlib import Path
+
+from .kernel import contract, encode, require, verify
+from .proof import digest
+
+
+def fingerprint(value):
+    return digest(encode(value).encode())
+
+
+def target_id(node):
+    # A replacement contract must still pass the target's old counterexamples.
+    goal = {k: v for k, v in node["goal"].items() if k != "contract"}
+    return fingerprint([node["level"], goal])
+
+
+def obligation(node):
+    return fingerprint([target_id(node), node["contract"]])
+
+
+def selected(node):
+    yield node
+    if node["meta"]:
+        yield from selected(node["meta"])
+    for child in node["children"]:
+        yield from selected(child)
+
+
+def hex_id(value):
+    return isinstance(value, str) and bool(re.fullmatch("[a-f0-9]{64}", value))
+
+
+class Knowledge:
+    """A run owns its index. Archive import always passes through certificate replay."""
+
+    def __init__(self):
+        self.certificates = {}
+        self.negatives = {}
+        self.active_targets = set()
+        self.disputed = set()
+        self.imports = []
+
+    def load(self, archives, regressions, disputes):
+        from .replay import replay
+        for path in archives:
+            path = Path(path)
+            record = json.loads((path / "report.json").read_text(encoding="utf-8"))
+            replay(record["root"]["goal"], path, _record=record)
+            source = fingerprint(record)
+            self.imports.append(source)
+            for n in selected(record["root"]):
+                self.remember(n, source)
+        for path in regressions:
+            rows = json.loads(Path(path).read_text(encoding="utf-8"))
+            require(type(rows) is list, "Expected a regression list")
+            for case in rows:
+                require(type(case) is dict and set(case) == {"target", "id", "answer", "reason", "node"}
+                        and hex_id(case["target"]) and type(case["reason"]) is str
+                        and 0 < len(case["reason"].strip()) <= 12000
+                        and type(case["node"]) is str and len(encode(case)) <= 600000
+                        and case["id"] == fingerprint([case["target"], case["answer"]]),
+                        "Invalid regression record")
+                self.negatives[case["id"]] = case
+        self.disputed = set(disputes)
+        require(self.disputed <= self.negatives.keys(), "Dispute must identify an imported regression")
+
+    def remember(self, n, source="current"):
+        if n["status"] != "verified":
+            return
+        key = obligation(n)
+        origin = {"obligation": key, "run": source, "node": n["id"],
+                  "proof": n["attempts"][-1]["sha256"]}
+        self.certificates.setdefault(key, (origin, n["answer"]))
+
+    def record(self, node, answer, reason):
+        target = target_id(node)
+        ident = fingerprint([target, answer])
+        self.negatives[ident] = {"target": target, "id": ident, "answer": answer,
+                                 "reason": reason, "node": node["id"]}
+        self.disputed.discard(ident)
+        return ident
+
+    def cases(self, node):
+        target = target_id(node)
+        self.active_targets.add(target)
+        return [case for case in self.negatives.values() if case["target"] == target]
+
+    def export(self):
+        return [c for c in self.negatives.values() if c["target"] in self.active_targets]
+
+
+def check_link(node, attempt, sources, imports):
+    link = attempt["reuse"]
+    require(link["obligation"] == obligation(node) and link["proof"] == attempt["sha256"],
+            "Reuse does not match the current obligation or proof")
+    if link["run"] == "current":
+        producer = sources.get(link["node"])
+        require(producer is not None and producer is not node and producer["status"] == "verified"
+                and obligation(producer) == obligation(node)
+                and producer["attempts"][-1]["sha256"] == link["proof"]
+                and "reuse" not in producer["attempts"][-1], "Invalid local proof producer")
+    else:
+        require(hex_id(link["run"]) and link["run"] in imports, "Unknown source archive")
+
+
+def claims(node):
+    """A trial result, a test of a proposition and a literature judgment have different scopes."""
+    outcome = node["status"]
+    if outcome == "verified" and node.get("origin") != "input":
+        outcome = "conditional"
+    result = {"solution": outcome, "assumptions": node.get("assumptions", []),
+              "literature": [{"claim": e["claim"], "confidence": e["confidence"]}
+                             for e in node.get("evidence", [])]}
+    if "hypothesis" in node:
+        state = "untested"
+        if "check" in node and "answer" in node:
+            spec = {"kind": "python", "format": "Test on this witness", "predicate": node["check"]}
+            verdict = verify({"level": 0, "contract": spec, "data": node["goal"]["data"],
+                              "answer": node["answer"]})
+            state = ("test_passed" if verdict["accepted"] else
+                     "test_failed" if verdict["reason"].startswith("Failed clause:") else "inconclusive")
+        result["hypothesis"] = state
+    return result
+
+
+def hypothesis_check(proposal, node):
+    if "check" in proposal:
+        require(node["level"] == 0, "Witness checks apply only at level zero")
+        contract({"kind": "python", "format": "Test on this witness", "predicate": proposal["check"]}, 0)
+        node["check"] = proposal["check"]
+
+
+class Alternatives:
+    """Compete for an existing repair slot. No extra trials, votes or calls."""
+
+    def __init__(self):
+        self.queues = {}
+        self.seen = set()
+
+    def offer(self, task, node, agent, idea):
+        require(type(idea) is dict and set(idea) == {"strategy", "test"}
+                and all(type(v) is str and 0 < len(v.strip()) <= 1024 for v in idea.values()),
+                "An alternative needs a strategy and a distinguishing test")
+        key = (task, " ".join(idea["strategy"].casefold().split()))
+        if key in self.seen:
+            return None
+        self.seen.add(key)
+        row = dict(idea, sender=agent, trial=node["id"])
+        node.setdefault("alternatives", []).append(row)
+        self.queues.setdefault(task, []).append(row)
+        return row
+
+    def take(self, task):
+        queue = self.queues.get(task)
+        return queue.pop(0) if queue else None

@@ -1,10 +1,14 @@
 # What a research certificate can establish
 
-Lighthouse technical report · Version 0.5.0 · December 2026
+Lighthouse technical report · Version 0.6.0 · December 2026
 
 ## Abstract
 
 A successful computation can answer the wrong question. Lighthouse keeps the question, criterion, candidate answer and review decision as distinct records. Its central design choice is to freeze the criterion before construction and to test that criterion with an adversary. An independent verifier executes a certificate against the recorded input. A reviewer can still reject a mechanically valid answer. This report describes what a reader can reproduce, which judgments remain open and how a result reaches human review.
+
+## Design principle
+
+Prefer general rules from which useful behavior can emerge. Before requiring a new sequence of actions, identify the desired outcome and ask whether existing constraints already suffice or whether one can be removed. Test a proposed rule against interactions with the rest of the system. Prescribe the behavior directly when a simpler rule cannot provide the required reliability. Verification, independent review, data boundaries and spending limits remain explicit guarantees.
 
 ## The unit of work
 
@@ -42,6 +46,14 @@ The compiler packages the input, predicate and witness with a restricted interpr
 
 The verifier and compiler share the kernel. A defect in that kernel can affect both. Study review therefore receives the original data and answer without the construction rationale. Separate processes improve isolation of state but do not prove independence of authorship or source quality. Trusted study programs execute with the operator's permissions. They require code review.
 
+## How the rules interact
+
+The engine [keys negative and positive evidence differently](coordination.md). A confirmed counterexample belongs to a target and survives a change of predicate. A reusable witness also requires the exact predicate and format. Each consumer challenges its contract and independently checks the witness. A shared result adds a link to the execution tree, forming a graph without changing the ownership of the task reports.
+
+A proposed strategy needs a distinguishing test. Suggestions compete for existing repair and hypothesis calls. No suggestion authorizes extra work. The first accepted witness ends the search. Arrival order can affect which alternatives are tried. A cached witness can also leave alternatives unexplored. Neither reuse nor early stopping establishes optimality unless the criterion expresses it.
+
+Every trial records its own solution outcome, witness-level prediction result, literature assessments and assumptions. A solution can pass a contract while a separate prediction fails. A prediction can pass without proving the general claim. A discovered criterion remains conditional even when its witness was reused from an earlier run.
+
 ## Observing a decision
 
 The orchestrator records the explicit data passed between roles. Each entry identifies its task, depth, invocation, sender, recipient and place in the sequence. A directed transfer can be part of a request that is already counted. A note can reach a later role in the same trial without spawning a new agent. The two independent checks cannot receive such notes.
@@ -62,13 +74,15 @@ An agent may return text or arbitrary bytes encoded in base64. The engine writes
 
 ## What replay repeats
 
-Replay checks the archived input, reconstructs the certificate, reevaluates recorded probes and verifies the accepted witness. For version 3 records it also checks the task reports, artifact inventory and digests of archived proofs. Failed trials are preserved for inspection. Replay evaluates the selected solution path. It does not repeat the original data collection, model judgments or scientific peer review. Independent replication requires a fresh computation, comparison with the primary source and inspection of the assumptions. Program fingerprints detect changes relative to a recorded run. They do not authenticate a publisher.
+Replay checks the archived input, reconstructs the certificate, reevaluates recorded probes and verifies the accepted witness. For version 3 and 4 records it also checks the task reports, artifact inventory and digests of archived proofs. Version 4 also checks the regression inventory, scope of predictions and certificate links. Failed trials are preserved for inspection. Replay evaluates the selected solution path. It does not repeat the original data collection, model judgments or scientific peer review. Independent replication requires a fresh computation, comparison with the primary source and inspection of the assumptions. Program fingerprints detect changes relative to a recorded run. They do not authenticate a publisher.
 
 Each study has an editorial report and a separate technical log. The manuscript generator requires successful replay for a positive or conditional claim. For unresolved work it checks the archive and labels the outcome explicitly. Local study submissions also require a match between the recorded program fingerprints and the submitted programs. Narrative claims and figures remain the author's responsibility. The publication unit is one branch and one human-readable pull request. Integration is a human decision.
 
 ## Resource accounting
 
 Chat invocations reserve capacity against a shared token allowance before dispatch. Settlement uses provider-reported input, cache and completion counts. Uncertain usage blocks new requests, and a missing price leaves the estimated charge unknown. Reservations assume a bounded message envelope and a provider that observes the requested output cap. A hard monetary ceiling requires provider-side enforcement. The built-in ledger does not measure subscription usage, external research time or manuscript preparation.
+
+Before starting a group of dependencies, the parent reserves its closing calls and each sibling's minimum. Chat runs also hold the known portions of closing request envelopes. A run can still stop if future input grows or additional work becomes necessary. Reservations expire when the group returns, including after an error. See [admission costs](coordination.md#b-delegate-only-the-surplus) for the calculation.
 
 ## An observed failure and recovery
 

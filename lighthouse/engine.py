@@ -1,6 +1,7 @@
 """Recursive orchestration with separate conversations for each role."""
 
 import asyncio
+from contextlib import contextmanager
 import copy
 import json
 import time
@@ -9,6 +10,7 @@ from pathlib import Path
 from .artifacts import Attachments
 from .chat import BadResponse, Chat
 from .config import Exhausted, Scope, config, goal
+from .coordination import Alternatives, Knowledge, claims, hypothesis_check, obligation
 from .study import Programs
 from .kernel import Invalid, contract, encode, require
 from .meter import Ledger
@@ -67,6 +69,7 @@ def propose(node, proposal, prior):
     if not statement or not test:
         raise Stop("failed", "A hypothesis needs a statement and a test")
     node.update(hypothesis=statement, test=test)
+    hypothesis_check(proposal, node)
     if any(normalized(statement) == normalized(n.get("hypothesis", "")) for n in prior):
         raise Stop("failed", "Repeated hypothesis. Change the proposed explanation or method.")
 
@@ -79,7 +82,8 @@ def reconsider(mode, failure, number, scope):
 class Research:
     """Create one instance per run. Providers implement ask(role, model, context)."""
 
-    def __init__(self, settings=None, agents=None, output=None, progress=None):
+    def __init__(self, settings=None, agents=None, output=None, progress=None, *,
+                 reuse=(), regressions=(), dispute=()):
         self.cfg = config({} if settings is None else settings)
         self.mode = self.cfg["mode"]
         self.web = Discovery(self.cfg.get("web", {}))
@@ -91,6 +95,10 @@ class Research:
         self.study = isinstance(self.agents, Programs)
         require(not self.study or self.agents.mode == self.mode, "Study mode does not match its programs")
         self.ledger = Ledger(self.cfg)
+        self.knowledge = Knowledge()
+        self.knowledge.load(reuse, regressions, dispute)
+        self.alternatives = Alternatives()
+        self.siblings = {}
         self.scope = Scope(self.cfg["limits"])
         self.slots = asyncio.Semaphore(self.cfg["limits"]["max_parallel"])
         self.progress, self.output = progress, Path(output) if output else None
@@ -149,6 +157,35 @@ class Research:
             self.emit(node, "evidence", candidate["reason"], confidence=candidate["confidence"])
         return reply
 
+    def capacity(self, scope, node, meta=False, planning=False):
+        # Even a successful leaf needs direction, challenge, contract review,
+        # planning, construction and proof review. A meta-task also audits its result.
+        closing = ["builder", "reviewer"]
+        if node["level"]:
+            closing.extend(["adversary", "reviewer"])
+        if meta:
+            closing.append("planner")
+        finish = len(closing)
+        minimum = 6 + int(self.mode == "research") + 2 * int(meta)
+        remaining = scope.remaining()
+        left = remaining["max_subagents"] - int(planning)
+        affordable = max(0, (left - finish) // minimum)
+        if not meta:
+            affordable = min(affordable, remaining["max_subdivisions"])
+        if not remaining["max_depth"] or (meta and not remaining["max_meta_depth"]):
+            affordable = 0
+        # Reserve only known parent envelopes. Unknown future answers and
+        # dependencies still pass through the ordinary per-request admission gate.
+        tokens = 0
+        if isinstance(self.agents, Chat):
+            known = {k: node[k] for k in ("goal", "level", "hypothesis", "test", "contract") if k in node}
+            for role in closing:
+                body = self.agents.prepare(role, self.cfg["roles"][role], known)
+                tokens += sum(self.ledger.envelope(body))
+            if tokens >= self.ledger.available():
+                affordable = 0
+        return {"finish": finish, "per_child": minimum, "affordable": affordable, "parent_tokens": tokens}
+
     async def invoke(self, node, scope, role, **extra):
         async with self.slots:
             if not scope.remaining()["max_subagents"]:
@@ -157,6 +194,8 @@ class Research:
             agent = f"{role}-{serial}"
             model = self.cfg["roles"][role]
             context = {"goal": node["goal"], "level": node["level"], "remaining": scope.remaining(), **extra}
+            if role == "planner":
+                context["delegation"] = self.capacity(scope, node, planning=True)
             if "hypothesis" in node and extra.get("phase") != "evidence":
                 context.update(hypothesis=node["hypothesis"], test=node["test"])
             if "contract" in node and extra.get("phase") != "evidence":
@@ -188,6 +227,16 @@ class Research:
                 require("search" not in reply or set(reply) == {"search"}, "A search must be sent alone")
                 self.monitor.ms = round((time.monotonic() - self.started) * 1000)
                 self.monitor.response(node, agent, role, reply, phase)
+                if "alternative" in reply:
+                    task = self.monitor.tasks[node["id"]]
+                    idea = self.alternatives.offer(task, node, agent, reply.pop("alternative"))
+                    if idea:
+                        self.emit(node, "alternative", "Proposed another strategy", proposal=idea)
+                if "assumptions" in reply:
+                    assumptions = reply.pop("assumptions")
+                    require(type(assumptions) is list and len(assumptions) <= 8 and all(
+                        type(s) is str and 0 < len(s.strip()) <= 1024 for s in assumptions), "Invalid assumptions")
+                    node.setdefault("assumptions", []).extend({"claim": s, "sender": agent} for s in assumptions)
                 self.attachments.capture(node, agent, reply.pop("artifacts", []))
                 return reply, agent
             except Exception as exc:
@@ -218,12 +267,15 @@ class Research:
         status = root["status"]
         if status == "verified" and "contract" not in source:
             status = "conditional"
-        result = {"version": 3, "mode": self.mode, "status": status,
+        result = {"version": 4, "mode": self.mode, "status": status,
+                  "imports": self.knowledge.imports,
+                  "regressions": self.knowledge.export(),
                   "basis": "input" if "contract" in source else "proposed",
                   "usage": {**{k.removeprefix("max_"): v for k, v in self.scope.used.items()},
                             **self.ledger.summary()},
                   "settings": {k: self.cfg[k] for k in ("backend", "models", "roles", "limits", "prices", "distinct_reviewer_model")},
                   "root": root, "events": self.events}
+        result["usage"]["reused"] = sum(e["phase"] == "reuse" for e in self.events)
         if self.web.provider != "off":
             result["usage"].update(web_searches=self.web.used, web_provider=self.web.provider)
             result["settings"]["web"] = {"provider": self.web.provider, "max_searches": self.web.limit,
@@ -259,20 +311,28 @@ class Research:
                     raise Stop("unverifiable", "Detected a circular dependency", retry=False)
                 if research:
                     try:
+                        extra = self.next_strategy(node, name) if prior else {}
                         proposal = await self.ask(node, scope, "hypothesizer", number=number,
-                                                  failures=[feedback(n) for n in prior])
+                                                  failures=[feedback(n) for n in prior], **extra)
                         propose(node, proposal, prior)
                     except (BadResponse, Invalid) as exc:
                         raise Stop("failed", f"Invalid proposal. {exc}") from exc
                     self.emit(node, "hypothesis", node["hypothesis"], test=node["test"], number=number)
                 lineage = (*ancestors, signature)
                 await self.formalize(node, scope, lineage)
-                if self.study:
-                    self.emit(node, "plan", "Single pinned study with independent programs")
-                else:
-                    await self.divide(node, scope, lineage)
-                await self.prove(node, scope)
-                node.update(status="verified", reason="Certificate passed verification and independent review")
+                # Only siblings wait on each other. Ancestors cannot block a descendant.
+                key = obligation(node)
+                async with self.siblings.setdefault((parent, key), asyncio.Lock()):
+                    cached = self.knowledge.certificates.get(key)
+                    if cached:
+                        self.emit(node, "plan", "Recheck an existing witness against this contract")
+                    elif self.study:
+                        self.emit(node, "plan", "Single pinned study with independent programs")
+                    else:
+                        await self.divide(node, scope, lineage)
+                    await self.prove(node, scope, cached)
+                    node.update(status="verified", reason="Certificate passed verification and independent review")
+                    self.knowledge.remember(node)
             except Stop as exc:
                 node.update(status=exc.status, reason=str(exc))
                 retry = reconsider(self.mode, exc, number, scope)
@@ -280,6 +340,7 @@ class Research:
                 node.update(status="exhausted", reason=str(exc))
             except Exception as exc:
                 node.update(status="error", reason=f"{type(exc).__name__}: {str(exc)[:500]}")
+            node["claims"] = claims(node)
             self.emit(node, "finish", node["reason"], status=node["status"], retry=retry)
             if not retry:
                 node["prior"] = prior
@@ -288,40 +349,63 @@ class Research:
             self.emit(node, "reconsider", "Return to hypothesis generation", reason=node["reason"])
 
     async def challenge(self, node, scope):
-        """An allegation only counts after mechanical acceptance and independent rejection."""
+        """Established regressions are checked before spending on another adversary."""
+        audit = {"contract": node["contract"], "probes": [], "cleared": False}
+        node["audits"].append(audit)
+        for case in self.knowledge.cases(node):
+            defect = await self.probe(node, scope, audit, case, case["id"])
+            if defect:
+                return defect
         reply = await self.ask(node, scope, "adversary")
         probes = reply.get("probes")
         require(type(probes) is list and len(probes) <= 3, "Expected up to three adversarial probes")
-        audit = {"contract": node["contract"], "probes": [], "cleared": False}
         if type(reply.get("examined")) is int and reply["examined"] >= 0:
             audit["examined"] = reply["examined"]
-        node["audits"].append(audit)
         for probe in probes:
             require(type(probe) is dict and "answer" in probe, "Missing probe answer")
-            item = {"answer": probe["answer"], "reason": text_field(probe, "reason")}
-            audit["probes"].append(item)
-            proof = payload(node, item["answer"])
-            try:
-                code = self.compiler.build(copy.deepcopy(proof))
-            except (ValueError, SyntaxError, TypeError, RecursionError) as exc:
-                item.update(passed=False, diagnostic=str(exc)[:300], compiled=False)
-                continue
-            async with self.slots:
-                passed, diagnostic = await asyncio.to_thread(
-                    self.verifier.check, proof, code, self.cfg["limits"]["verify_seconds"])
-            item.update(compiled=True, passed=passed, diagnostic=diagnostic, sha256=digest(code))
-            self.emit(node, "probe", diagnostic, passed=passed)
-            if passed:
-                # Do not anchor the reviewer to the adversary's opinion.
-                legitimate, reason = await self.review(node, scope, "challenge", answer=item["answer"])
-                item.update(legitimate=legitimate, review=reason)
-                if not legitimate:
-                    evidence = "False positive " + encode(item["answer"])[:1400] + " — " + reason[:500]
-                    self.emit(node, "counterexample", evidence)
-                    return evidence
+            defect = await self.probe(node, scope, audit, probe)
+            if defect:
+                return defect
         audit["cleared"] = True
         self.emit(node, "audit", "No confirmed false positive in this round")
         return None
+
+    async def probe(self, node, scope, audit, probe, regression=None):
+        item = {"answer": probe["answer"], "reason": text_field(probe, "reason")}
+        if regression:
+            item["regression"] = regression
+        audit["probes"].append(item)
+        proof = payload(node, item["answer"])
+        try:
+            code = self.compiler.build(copy.deepcopy(proof))
+        except (ValueError, SyntaxError, TypeError, RecursionError) as exc:
+            item.update(passed=False, diagnostic=str(exc)[:300], compiled=False)
+            return "Could not compile a required regression" if regression else None
+        async with self.slots:
+            passed, diagnostic = await asyncio.to_thread(
+                self.verifier.check, proof, code, self.cfg["limits"]["verify_seconds"])
+        item.update(compiled=True, passed=passed, diagnostic=diagnostic, sha256=digest(code))
+        self.emit(node, "regression" if regression else "probe", diagnostic, passed=passed, case=regression)
+        if not passed:
+            if regression and not diagnostic.startswith(("Failed clause:", "Case ")):
+                return "Regression requires a definite rejection. " + diagnostic
+            return None
+        if regression and regression not in self.knowledge.disputed:
+            reason = item["reason"]
+            item.update(legitimate=False, review=reason)
+        else:
+            # The reviewer sees neither the accusation nor any earlier opinion.
+            legitimate, reason = await self.review(node, scope, "challenge", answer=item["answer"])
+            item.update(legitimate=legitimate, review=reason)
+            if legitimate:
+                if regression:
+                    self.knowledge.negatives.pop(regression, None)
+                    self.emit(node, "overturned", reason, case=regression)
+                return None
+        ident = self.knowledge.record(node, item["answer"], reason)
+        evidence = "False positive " + encode(item["answer"])[:1400] + " — " + reason[:500]
+        self.emit(node, "counterexample", evidence, case=ident)
+        return evidence
 
     async def formalize(self, node, scope, lineage):
         item, level = node["goal"], node["level"]
@@ -360,7 +444,9 @@ class Research:
             nested = scope.descend(True, {})
         except Exhausted as exc:
             raise Stop("unverifiable", f"{obstacle} · {exc}") from exc
-        sub = await self.solve(meta_target(item, obstacle), node["id"] + ".M", level + 1, nested, lineage, node["id"], obstacle)
+        with self.delegation(node, scope, [nested], meta=True):
+            sub = await self.solve(meta_target(item, obstacle), node["id"] + ".M", level + 1, nested,
+                                   lineage, node["id"], obstacle)
         node["meta"] = sub
         if sub["status"] != "verified":
             state = sub["status"] if sub["status"] in ("error", "exhausted") else "unverifiable"
@@ -387,11 +473,12 @@ class Research:
             spec.setdefault("data", node["goal"]["data"])
             prepared.append((goal(spec, child=True), why, task.get("limits", {})))
         branches = [scope.descend(False, caps) for _, _, caps in prepared]
-        scope.reserve("max_subdivisions", len(tasks))
-        self.emit(node, "plan", f"{len(tasks)} dependencies", why=[t[1] for t in prepared])
-        jobs = [self.solve(child, f"{node['id']}.{idx}", 0, child_scope, lineage, node["id"], why)
-                for idx, ((child, why, _), child_scope) in enumerate(zip(prepared, branches), 1)]
-        children = await asyncio.gather(*jobs)
+        with self.delegation(node, scope, branches):
+            scope.reserve("max_subdivisions", len(tasks))
+            self.emit(node, "plan", f"{len(tasks)} dependencies", why=[t[1] for t in prepared])
+            jobs = [self.solve(child, f"{node['id']}.{idx}", 0, child_scope, lineage, node["id"], why)
+                    for idx, ((child, why, _), child_scope) in enumerate(zip(prepared, branches), 1)]
+            children = await asyncio.gather(*jobs)
         node["children"] = children
         for child, (_, why, _) in zip(children, prepared):
             child["why"] = why
@@ -400,14 +487,38 @@ class Research:
                 if child["status"] == state:
                     raise Stop(state, f"Blocked by {child['id']}: {child['reason']}")
 
-    async def prove(self, node, scope):
+    @contextmanager
+    def delegation(self, node, scope, branches, meta=False):
+        capacity = self.capacity(scope, node, meta)
+        self.emit(node, "budget", "Delegation budget", branches=len(branches), **capacity)
+        with scope.delegation(branches, capacity["finish"], capacity["per_child"]):
+            with self.ledger.protect(capacity["parent_tokens"]):
+                yield
+
+    def next_strategy(self, node, task):
+        idea = self.alternatives.take(task)
+        if not idea:
+            return {}
+        node.setdefault("strategies", []).append(idea)
+        self.emit(node, "strategy", "Selected a proposed alternative", proposal=idea)
+        return {"strategy": idea}
+
+    async def prove(self, node, scope, cached=None):
         children = [{k: c[k] for k in ("goal", "why", "contract", "answer", "explanation")}
                     for c in node["children"]]
         previous = None
         for idx in range(1, scope.cap["max_retries"] + 2):
             attempt = {"number": idx, "accepted": False}
             try:
-                reply = await self.ask(node, scope, "builder", children=children, previous=previous, attempt=idx)
+                if cached and idx == 1:
+                    origin, answer = cached
+                    attempt["reuse"] = origin
+                    reply = {"answer": answer, "explanation": "Recheck this witness against the current rule."}
+                else:
+                    extra = self.next_strategy(node, self.monitor.tasks[node["id"]]) if previous else {}
+                    attempt.update(extra)
+                    reply = await self.ask(node, scope, "builder", children=children, previous=previous,
+                                           attempt=idx, **extra)
                 require("answer" in reply, "Builder omitted answer")
                 answer = reply["answer"]
                 attempt["answer"] = answer
@@ -445,7 +556,13 @@ class Research:
                     attempt.update(stage="review", accepted=ok, reason=reason)
                     if ok:
                         node.update(answer=answer, explanation=attempt["explanation"])
+                        if "reuse" in attempt:
+                            node["reuse"] = attempt["reuse"]
+                            self.emit(node, "reuse", "Certificate rechecked and independently reviewed",
+                                      source=node["reuse"])
                         return
+            if "reuse" in attempt:
+                self.knowledge.certificates.pop(obligation(node), None)
             previous = {k: attempt[k] for k in ("answer", "stage", "reason") if k in attempt}
             self.emit(node, "reject", attempt["reason"], stage=attempt["stage"], attempt=idx)
         raise Stop("failed", f"Attempts exhausted. {previous['reason']}")

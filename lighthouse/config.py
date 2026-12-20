@@ -1,5 +1,6 @@
 """Branch allocations count against every ancestor."""
 
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 import math
 from .kernel import bounded, encode, require
@@ -90,6 +91,7 @@ class Scope:
         self.parent = parent
         self.cap = {k: limits[k] for k in self.keys}
         self.used = {"max_subagents": 0, "max_subdivisions": 0}
+        self.held = self.guarantee = 0
 
     def ancestors(self):
         scope = self
@@ -98,13 +100,44 @@ class Scope:
             scope = scope.parent
 
     def remaining(self):
-        return {**self.cap, **{k: min(a.cap[k] - a.used[k] for a in self.ancestors()) for k in self.used}}
+        left = self.cap.copy()
+        protected = own = 0
+        for a in self.ancestors():
+            protected += a.held - own
+            for k in self.used:
+                available = a.cap[k] - a.used[k]
+                if k == "max_subagents":
+                    available -= protected
+                left[k] = min(left[k], available)
+            own = a.guarantee
+        return left
+
+    @contextmanager
+    def delegation(self, children, finish, minimum):
+        needed = finish + len(children) * minimum
+        if (self.remaining()["max_subagents"] < needed
+                or any(c.remaining()["max_subagents"] < minimum for c in children)):
+            raise Exhausted(f"Plan needs at least {needed} role calls including {finish} to finish the parent")
+        self.held += needed
+        for c in children:
+            c.guarantee = minimum
+        try:
+            yield
+        finally:
+            for c in children:
+                self.held -= c.guarantee
+                c.guarantee = 0
+            self.held -= finish
 
     def reserve(self, key, count=1):
         if self.remaining()[key] < count:
             raise Exhausted(f"Budget exhausted for {key}")
         for scope in self.ancestors():
             scope.used[key] += count
+            if key == "max_subagents" and scope.guarantee:
+                consumed = min(count, scope.guarantee)
+                scope.guarantee -= consumed
+                scope.parent.held -= consumed
 
     def narrow(self, caps):
         require(type(caps) is dict and set(caps) <= set(self.keys), "Unknown local quota")
