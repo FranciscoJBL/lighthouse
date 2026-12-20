@@ -1,0 +1,116 @@
+"""Branch allocations count against every ancestor."""
+
+from dataclasses import asdict, dataclass
+import math
+from .kernel import bounded, encode, require
+
+
+ROLES = ("director", "planner", "builder", "adversary", "reviewer")
+
+
+def goal(raw, *, child=False):
+    require(type(raw) is dict, "Problem must be an object")
+    allowed = {"problem", "success", "data"} | (set() if child else {"contract"})
+    require(set(raw) <= allowed, "Unknown problem fields")
+    for k in ("problem", "success"):
+        require(type(raw.get(k)) is str and 0 < len(raw[k].strip()) <= 12000, f"Missing or oversized field {k}")
+    require(len(encode(raw)) <= 220000, "Problem too large")
+    return {**raw, "data": bounded(raw.get("data", {}))}
+
+
+@dataclass(frozen=True)
+class Limits:
+    max_retries: int = 2
+    max_meta_depth: int = 2
+    max_depth: int = 5
+    max_subdivisions: int = 12
+    max_subagents: int = 48
+    max_parallel: int = 3
+    verify_seconds: int = 5
+    request_seconds: int = 90
+    max_tokens: int = 32000
+    max_output_tokens: int = 1024
+
+    @classmethod
+    def parse(cls, raw):
+        require(type(raw) is dict and set(raw) <= set(asdict(cls())), "Unknown limit")
+        lim = cls(**raw)
+        maxima = (30, 12, 32, 1000, 10000, 64, 120, 1800, 10**9, 10**6)
+        for (k, v), top in zip(asdict(lim).items(), maxima):
+            minimum = 1 if k in ("max_parallel", "verify_seconds", "request_seconds", "max_output_tokens") else 0
+            require(type(v) is int and minimum <= v <= top, f"{k} out of range [{minimum}, {top}]")
+        return lim
+
+
+def config(raw):
+    require(type(raw) is dict and set(raw) <= {"backend", "models", "roles", "limits",
+            "distinct_reviewer_model", "endpoint", "key_env", "prices"}, "Invalid configuration")
+    backend = raw.get("backend", "custom")
+    require(backend in ("custom", "chat"), "Unsupported backend")
+    models = raw.get("models", ["local"] if backend == "custom" else [])
+    require(type(models) is list and len(models) > 0 and all(type(m) is str and m.strip() for m in models),
+            "Supply at least one model")
+    roles = raw.get("roles", {})
+    require(type(roles) is dict and set(roles) <= set(ROLES), "Unknown role")
+    roles = {r: roles.get(r, models[0]) for r in ROLES}
+    require(all(m in models for m in roles.values()), "Role uses a model outside the allowlist")
+    distinct = raw.get("distinct_reviewer_model", False)
+    require(type(distinct) is bool, "distinct_reviewer_model must be boolean")
+    if distinct:
+        require(backend != "custom" and roles["reviewer"] not in (roles[k] for k in ROLES[:-1]),
+                "Reviewer requires a distinct model")
+    prices = raw.get("prices", {})
+    require(type(prices) is dict and set(prices) <= set(models), "Unknown model in prices")
+    for rate in prices.values():
+        require(type(rate) is dict and {"input", "output"} <= set(rate) <= {"input", "output", "cached"}
+                and all(type(n) in (int, float) and 0 <= n <= 10**9 and math.isfinite(n)
+                        for n in rate.values()), "Expected nonnegative USD rates per million tokens")
+    limits = Limits.parse(raw.get("limits", {}))
+    return {**raw, "prices": prices, "backend": backend, "roles": roles, "models": models,
+            "limits": asdict(limits), "distinct_reviewer_model": distinct}
+
+
+class Exhausted(Exception):
+    pass
+
+
+class Scope:
+    """All reservations are synchronous on one asyncio event loop."""
+
+    keys = ("max_subagents", "max_subdivisions", "max_depth", "max_meta_depth", "max_retries")
+
+    def __init__(self, limits, parent=None):
+        self.parent = parent
+        self.cap = {k: limits[k] for k in self.keys}
+        self.used = {"max_subagents": 0, "max_subdivisions": 0}
+
+    def ancestors(self):
+        scope = self
+        while scope is not None:
+            yield scope
+            scope = scope.parent
+
+    def remaining(self):
+        return {**self.cap, **{k: min(a.cap[k] - a.used[k] for a in self.ancestors()) for k in self.used}}
+
+    def reserve(self, key, count=1):
+        if self.remaining()[key] < count:
+            raise Exhausted(f"Budget exhausted for {key}")
+        for scope in self.ancestors():
+            scope.used[key] += count
+
+    def narrow(self, caps):
+        require(type(caps) is dict and set(caps) <= set(self.keys), "Unknown local quota")
+        for k, v in caps.items():
+            require(type(v) is int and v >= 0, "Invalid local quota")
+            self.cap[k] = min(self.cap[k], v + self.used.get(k, 0))
+
+    def descend(self, meta, caps):
+        limits = self.remaining()
+        for key in (("max_depth", "max_meta_depth") if meta else ("max_depth",)):
+            if not limits[key]:
+                raise Exhausted(f"Budget exhausted for {key}")
+            limits[key] -= 1
+        child = Scope(limits, self)
+        child.narrow(caps)
+        return child

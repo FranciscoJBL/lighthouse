@@ -1,0 +1,324 @@
+"""Recursive orchestration with separate conversations for each role."""
+
+import asyncio
+import copy
+import json
+import time
+from pathlib import Path
+
+from .chat import BadResponse, Chat
+from .config import Exhausted, Scope, config, goal
+from .study import Programs
+from .kernel import Invalid, contract, encode, require
+from .meter import Ledger
+from .proof import Compiler, Verifier, digest
+
+
+class Stop(Exception):
+    def __init__(self, status, reason):
+        super().__init__(reason)
+        self.status = status
+
+
+def meta_target(item, obstacle):
+    return {"problem": "Find an executable contract for the given target.",
+            "success": "Cover the target criterion and pass the calibration cases.",
+            "target": item, "obstacle": obstacle, "data": item["data"]}
+
+
+def text_field(obj, key):
+    value = obj.get(key)
+    require(type(value) is str and 0 < len(value.strip()) <= 12000, f"Missing or oversized {key}")
+    return value
+
+
+def payload(node, answer):
+    return {"level": node["level"], "data": node["goal"]["data"],
+            "contract": node["contract"], "answer": answer}
+
+
+class Research:
+    """Create one instance per run. Providers implement ask(role, model, context)."""
+
+    def __init__(self, settings=None, agents=None, output=None, progress=None):
+        self.cfg = config({} if settings is None else settings)
+        self.custom = agents is not None
+        require(agents is not None or self.cfg["backend"] == "chat",
+                "Choose a chat configuration or use the study command")
+        self.agents = agents if agents is not None else Chat(self.cfg)
+        self.study = isinstance(self.agents, Programs)
+        self.ledger = Ledger(self.cfg)
+        self.scope = Scope(self.cfg["limits"])
+        self.slots = asyncio.Semaphore(self.cfg["limits"]["max_parallel"])
+        self.progress, self.output = progress, Path(output) if output else None
+        self.events = []
+        self.compiler, self.verifier = Compiler(), Verifier()
+        self.started = None
+
+    def emit(self, node, phase, message, **extra):
+        event = {"seq": len(self.events) + 1, "ms": round((time.monotonic() - self.started) * 1000),
+                 "node": node["id"], "phase": phase, "message": message, **extra}
+        self.events.append(event)
+        if self.output:
+            with (self.output / "events.jsonl").open("a", encoding="utf-8") as f:
+                f.write(encode(event) + "\n")
+        if self.progress:
+            self.progress(copy.deepcopy(event))
+
+    async def ask(self, node, scope, role, **extra):
+        async with self.slots:
+            if not scope.remaining()["max_subagents"]:
+                raise Exhausted("Budget exhausted for max_subagents")
+            serial = 1 + self.scope.used["max_subagents"]
+            agent = f"{role}-{serial}"
+            model = self.cfg["roles"][role]
+            context = {"goal": node["goal"], "level": node["level"], "remaining": scope.remaining(), **extra}
+            if "contract" in node:
+                context["contract"] = node["contract"]
+            remote = isinstance(self.agents, Chat)
+            if remote:
+                body = self.agents.prepare(role, model, copy.deepcopy(context))
+                ticket = self.ledger.reserve(body)
+            scope.reserve("max_subagents")
+            self.emit(node, "agent", f"{role} · {model}", agent=agent, role=role, model=model)
+            # Keep mutable internal state private.
+            if remote:
+                envelope = {}
+                try:
+                    envelope = await asyncio.to_thread(self.agents.send, body)
+                finally:
+                    row = self.ledger.settle(ticket, model, agent, envelope.get("usage"))
+                    self.emit(node, "usage", "API usage recorded" if row["measured"] else "Unknown API usage", **row)
+                if self.ledger.blocked:
+                    raise Exhausted("Missing, inconsistent or unexpectedly high token usage. Further requests blocked.")
+                reply = self.agents.parse(envelope)
+            else:
+                reply = await asyncio.to_thread(self.agents.ask, role, model, copy.deepcopy(context))
+            require(type(reply) is dict and len(encode(reply)) <= 512000, f"Invalid response from {role}")
+            return copy.deepcopy(reply)
+
+    async def review(self, node, scope, phase, **content):
+        result = await self.ask(node, scope, "reviewer", phase=phase, **content)
+        require(type(result.get("accept")) is bool, "Reviewer must return a boolean")
+        reason = text_field(result, "reason")
+        self.emit(node, "review", reason, stage=phase, accepted=result["accept"])
+        return result["accept"], reason
+
+    async def run(self, problem):
+        require(self.started is None, "Create a new instance for each run")
+        source = goal(copy.deepcopy(problem))
+        require(not self.study or "contract" in source, "A computational study requires an input contract")
+        if "contract" in source:
+            contract(source["contract"], 0)
+        if self.output:
+            self.output.mkdir(parents=True, exist_ok=False)
+            (self.output / "proofs").mkdir()
+        self.started = time.monotonic()
+        root = await self.solve(source, "R", 0, self.scope, ())
+        status = root["status"]
+        if status == "verified" and "contract" not in source:
+            status = "conditional"
+        result = {"version": 2, "status": status,
+                  "basis": "input" if "contract" in source else "proposed",
+                  "usage": {**{k.removeprefix("max_"): v for k, v in self.scope.used.items()},
+                            **self.ledger.summary()},
+                  "settings": {k: self.cfg[k] for k in ("backend", "models", "roles", "limits", "prices", "distinct_reviewer_model")},
+                  "root": root, "events": self.events}
+        if self.custom:
+            result["settings"]["backend"] = "custom"
+            if not getattr(self.agents, "offline", False) and not isinstance(self.agents, Chat):
+                result["usage"].update(input_tokens=None, cached_tokens=None, output_tokens=None,
+                                       total_tokens=None, cost_usd=None, api_calls=None)
+        if self.study:
+            result["settings"].update(backend="study", programs=self.agents.fingerprints)
+        if self.output:
+            from .report import html_report
+            (self.output / "report.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+            (self.output / "report.html").write_text(html_report(result), encoding="utf-8")
+        return result
+
+    async def solve(self, item, name, level, scope, ancestors):
+        node = {"id": name, "level": level, "goal": item, "children": [], "attempts": [], "audits": [], "meta": None}
+        self.emit(node, "start", item["problem"], level=level)
+        try:
+            signature = encode([item["problem"], item["success"], item["data"], level])
+            if signature in ancestors:
+                raise Stop("unverifiable", "Detected a circular dependency")
+            lineage = (*ancestors, signature)
+            await self.formalize(node, scope, lineage)
+            if self.study:
+                self.emit(node, "plan", "Single pinned study with independent programs")
+            else:
+                await self.divide(node, scope, lineage)
+            await self.prove(node, scope)
+            node.update(status="verified", reason="Certificate passed verification and independent review")
+        except Stop as exc:
+            node.update(status=exc.status, reason=str(exc))
+        except Exhausted as exc:
+            node.update(status="exhausted", reason=str(exc))
+        except Exception as exc:
+            node.update(status="error", reason=f"{type(exc).__name__}: {str(exc)[:500]}")
+        self.emit(node, "finish", node["reason"], status=node["status"])
+        return node
+
+    async def challenge(self, node, scope):
+        """An allegation only counts after mechanical acceptance and independent rejection."""
+        reply = await self.ask(node, scope, "adversary")
+        probes = reply.get("probes")
+        require(type(probes) is list and len(probes) <= 3, "Expected up to three adversarial probes")
+        audit = {"contract": node["contract"], "probes": [], "cleared": False}
+        if type(reply.get("examined")) is int and reply["examined"] >= 0:
+            audit["examined"] = reply["examined"]
+        node["audits"].append(audit)
+        for probe in probes:
+            require(type(probe) is dict and "answer" in probe, "Missing probe answer")
+            item = {"answer": probe["answer"], "reason": text_field(probe, "reason")}
+            audit["probes"].append(item)
+            proof = payload(node, item["answer"])
+            try:
+                code = self.compiler.build(copy.deepcopy(proof))
+            except (ValueError, SyntaxError, TypeError, RecursionError) as exc:
+                item.update(passed=False, diagnostic=str(exc)[:300], compiled=False)
+                continue
+            async with self.slots:
+                passed, diagnostic = await asyncio.to_thread(
+                    self.verifier.check, proof, code, self.cfg["limits"]["verify_seconds"])
+            item.update(compiled=True, passed=passed, diagnostic=diagnostic, sha256=digest(code))
+            self.emit(node, "probe", diagnostic, passed=passed)
+            if passed:
+                # Do not anchor the reviewer to the adversary's opinion.
+                legitimate, reason = await self.review(node, scope, "challenge", answer=item["answer"])
+                item.update(legitimate=legitimate, review=reason)
+                if not legitimate:
+                    evidence = "False positive " + encode(item["answer"])[:1400] + " — " + reason[:500]
+                    self.emit(node, "counterexample", evidence)
+                    return evidence
+        audit["cleared"] = True
+        self.emit(node, "audit", "No confirmed false positive in this round")
+        return None
+
+    async def formalize(self, node, scope, lineage):
+        item, level = node["goal"], node["level"]
+        if "contract" in item:
+            node.update(contract=item["contract"], origin="input")
+            self.emit(node, "contract", "Contract pinned in input")
+            defect = await self.challenge(node, scope)
+            if defect:
+                raise Stop("unverifiable", "Pinned contract requires correction. " + defect)
+            return
+        feedback = None
+        for round_id in range(scope.cap["max_retries"] + 1):
+            decision = await self.ask(node, scope, "director", feedback=feedback)
+            scope.narrow(decision.get("limits", {}))
+            if "contract" not in decision:
+                obstacle = text_field(decision, "obstacle")
+                break
+            try:
+                node["contract"] = contract(decision["contract"], level)
+            except (SyntaxError, ValueError, RecursionError) as exc:
+                obstacle = f"Invalid contract: {str(exc)[:300]}"
+                break
+            obstacle = await self.challenge(node, scope)
+            if not obstacle:
+                approved, obstacle = await self.review(node, scope, "contract")
+                if approved:
+                    node["origin"] = "director"
+                    self.emit(node, "contract", "Proposed contract passed review")
+                    return
+            feedback = {"rejected": node.pop("contract"), "reason": obstacle}
+            if round_id >= scope.cap["max_retries"]:
+                break
+        node["obstacle"] = obstacle
+        self.emit(node, "obstacle", obstacle)
+        try:
+            nested = scope.descend(True, {})
+        except Exhausted as exc:
+            raise Stop("unverifiable", f"{obstacle} · {exc}") from exc
+        sub = await self.solve(meta_target(item, obstacle), node["id"] + ".M", level + 1, nested, lineage)
+        node["meta"] = sub
+        if sub["status"] != "verified":
+            state = sub["status"] if sub["status"] in ("error", "exhausted") else "unverifiable"
+            raise Stop(state, f"No contract obtained at {sub['id']}: {sub['reason']}")
+        node["contract"] = contract(sub["answer"], level)
+        node["origin"] = "meta"
+        node["audits"].extend(sub.pop("target_audits"))
+        self.emit(node, "contract", "Contract recovered from the meta-task")
+
+    async def divide(self, node, scope, lineage):
+        plan = await self.ask(node, scope, "planner")
+        tasks = plan.get("tasks")
+        require(type(tasks) is list, "Plan must include tasks")
+        if not tasks:
+            self.emit(node, "plan", "Leaf")
+            return
+        prepared = []
+        if len(tasks) > scope.remaining()["max_subdivisions"]:
+            raise Exhausted("Plan exceeds max_subdivisions")
+        for task in tasks:
+            require(type(task) is dict, "Invalid subtask")
+            why = text_field(task, "why")
+            spec = {k: v for k, v in task.items() if k not in ("why", "limits")}
+            spec.setdefault("data", node["goal"]["data"])
+            prepared.append((goal(spec, child=True), why, task.get("limits", {})))
+        branches = [scope.descend(False, caps) for _, _, caps in prepared]
+        scope.reserve("max_subdivisions", len(tasks))
+        self.emit(node, "plan", f"{len(tasks)} dependencies", why=[t[1] for t in prepared])
+        jobs = [self.solve(child, f"{node['id']}.{idx}", 0, child_scope, lineage)
+                for idx, ((child, _, _), child_scope) in enumerate(zip(prepared, branches), 1)]
+        children = await asyncio.gather(*jobs)
+        node["children"] = children
+        for child, (_, why, _) in zip(children, prepared):
+            child["why"] = why
+        for state in ("unverifiable", "error", "exhausted", "failed"):
+            for child in children:
+                if child["status"] == state:
+                    raise Stop(state, f"Blocked by {child['id']}: {child['reason']}")
+
+    async def prove(self, node, scope):
+        children = [{k: c[k] for k in ("goal", "why", "contract", "answer", "explanation")}
+                    for c in node["children"]]
+        previous = None
+        for idx in range(1, scope.cap["max_retries"] + 2):
+            attempt = {"number": idx, "accepted": False}
+            try:
+                reply = await self.ask(node, scope, "builder", children=children, previous=previous, attempt=idx)
+                require("answer" in reply, "Builder omitted answer")
+                answer = reply["answer"]
+                attempt["answer"] = answer
+                attempt["explanation"] = text_field(reply, "explanation")
+                proof = payload(node, answer)
+                code = self.compiler.build(copy.deepcopy(proof))
+            except (BadResponse, SyntaxError, ValueError, TypeError, RecursionError) as exc:
+                attempt.update(stage="compile", reason=str(exc)[:500])
+                node["attempts"].append(attempt)
+            else:
+                node["attempts"].append(attempt)
+                attempt.update(sha256=digest(code), file=f"proofs/{node['id']}-{idx}.py")
+                if self.output:
+                    (self.output / attempt["file"]).write_bytes(code)
+                self.emit(node, "compile", "Certificate compiled", attempt=idx, sha256=attempt["sha256"])
+                async with self.slots:
+                    valid, reason = await asyncio.to_thread(self.verifier.check, proof, code,
+                                                           self.cfg["limits"]["verify_seconds"])
+                attempt.update(stage="verify", reason=reason)
+                self.emit(node, "verify", reason, accepted=valid, attempt=idx)
+                if valid:
+                    ok, reason = await self.review(node, scope, "proof", answer=answer,
+                                                   explanation=attempt["explanation"], children=children)
+                    # Allow the meta-task to repair an insufficient contract.
+                    if ok and node["level"] > 0:
+                        target = {"id": node["id"][:-2], "goal": node["goal"]["target"],
+                                  "level": node["level"] - 1, "contract": answer,
+                                  "audits": node.setdefault("target_audits", [])}
+                        defect = await self.challenge(target, scope)
+                        if defect:
+                            ok, reason = False, defect
+                        else:
+                            ok, reason = await self.review(target, scope, "contract")
+                    attempt.update(stage="review", accepted=ok, reason=reason)
+                    if ok:
+                        node.update(answer=answer, explanation=attempt["explanation"])
+                        return
+            previous = {k: attempt[k] for k in ("answer", "stage", "reason") if k in attempt}
+            self.emit(node, "reject", attempt["reason"], stage=attempt["stage"], attempt=idx)
+        raise Stop("failed", f"Attempts exhausted. {previous['reason']}")
