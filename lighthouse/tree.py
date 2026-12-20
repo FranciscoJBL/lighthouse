@@ -53,6 +53,12 @@ def mini(node, folder, status):
                        ("explanation", "Argument")):
         if key in node:
             body.extend(["", "## " + title, "", inline(node[key])])
+    for entry in node.get("evidence", []):
+        body.extend(["", "## Prior evidence", "",
+                     f'**{inline(entry["confidence"])} · {entry["score"]}/3** · {inline(entry["claim"])}',
+                     "", inline(entry["reason"]), ""])
+        for source in entry["references"]:
+            body.append(f'- {inline(source["authority"])} · {inline(source["title"])} · {inline(source["url"])}')
     if "answer" in node:
         answer = json.dumps(node["answer"], ensure_ascii=False, indent=2)
         body.extend(["", "## Answer", "", "    " + answer.replace("\n", "\n    ")])

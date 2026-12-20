@@ -1,6 +1,6 @@
 # What a research certificate can establish
 
-Lighthouse technical report · Version 0.4.0 · December 2026
+Lighthouse technical report · Version 0.5.0 · December 2026
 
 ## Abstract
 
@@ -42,6 +42,18 @@ The compiler packages the input, predicate and witness with a restricted interpr
 
 The verifier and compiler share the kernel. A defect in that kernel can affect both. Study review therefore receives the original data and answer without the construction rationale. Separate processes improve isolation of state but do not prove independence of authorship or source quality. Trusted study programs execute with the operator's permissions. They require code review.
 
+## Observing a decision
+
+The orchestrator records the explicit data passed between roles. Each entry identifies its task, depth, invocation, sender, recipient and place in the sequence. A directed transfer can be part of a request that is already counted. A note can reach a later role in the same trial without spawning a new agent. The two independent checks cannot receive such notes.
+
+The same sequence captures changes to tasks and hypotheses. A local HTML viewer follows it live or reconstructs the state at a selected point in time. The engine publishes the current tree as JSON and shares a bounded view with the hypothesis generator. Earlier trials remain attached to their task. A private conversation log, the public task inventory and a replayable certificate serve different purposes. Certificate replay never depends on access to a conversation.
+
+## Recognizing a prior solution
+
+An optional search step lets agents look for an existing solution. A proposed claim must point to retrieved records. A single article, a citation count or a model's assertion cannot establish community acceptance. The highest rating requires an explicit consensus or synthesis signal, corroboration from a separate approved organization, matching excerpts and a reviewer who judges scope, independence and possible disagreement. The [evidence policy](observability.md#search-and-evidence) defines an ordinal score from zero to three. Its reliability depends on the source registry, available excerpts and reviewer judgment.
+
+The viewer uses green for a known result and adds a star to a verified agent solution without an established prior result. A finding of prior knowledge does not shorten verification or turn a discovered criterion into a fixed one. For a known result the reader can inspect the certificate outcome separately. A failed attempt retains its stopping condition. The evidence record can be inspected after the run, but replay cannot reproduce the state of the literature.
+
 ## Preserving the work
 
 A task directory contains a short report, links to its dependencies and the attachments created by its agents. An earlier trial retains its entire subtree. The most recent trial occupies the task directory. Numbered subcases, a formalization task and prior trials appear beneath it only when needed. Each certificate has its own task and attempt identifier.
@@ -65,6 +77,8 @@ We exercised the orchestration logic on the [Santiago Metro coverage problem](ht
 The program used the failed size condition to select a different method. A dynamic program retained the shortest selection for each vector of capped line counts. It found four stations for single coverage and seven for double coverage. A separate program enumerated all 131,072 subsets of the 17 candidate stations. This run used eight local role calls and no model API tokens. Both trials retained their attachments.
 
 A separate recursion check split the two targets and requested a criterion for each. The resulting five tasks required 28 role calls in build mode and 33 in research mode. The five additional calls corresponded to one hypothesis for each task. These are observations from local integration checks against the same input. They do not estimate the quality of a model's reasoning or the effect of different prompts.
+
+In a repeat with the live viewer, one public literature search returned six records. The local hypothesis program requested the search and resumed once. It made no claim of prior consensus. The run produced 34 role invocations and 126 communication records across five tasks and five hypotheses. The records comprised 34 requests, 34 replies, 51 transfers of structured data, five delivered notes, one query and one set of results. All five certificates replayed. The tree exported from the browser matched the final JSON written by the engine. These measurements test the communication protocol. They do not measure the ability of a model to assess the literature.
 
 ## Evaluation limits
 

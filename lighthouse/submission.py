@@ -25,7 +25,10 @@ def check(base):
     if result["version"] == 3:
         require(result["mode"] == branch.partition("/")[0], "Branch must match the run mode")
         tracked = set(git("ls-files", "--", folder.as_posix()).splitlines())
+        require(not any(".lighthouse" in Path(f).parts for f in tracked), "Private trace must stay local")
         for path in (folder / "results").rglob("*"):
+            if ".lighthouse" in path.parts:
+                continue
             require(not path.is_symlink() and (path.is_dir() or path.as_posix() in tracked),
                     f"Untracked or linked evidence at {path}")
     require((folder / "REPORT.md").read_text(encoding="utf-8") == manuscript(folder),

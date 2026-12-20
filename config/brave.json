@@ -1,0 +1,14 @@
+{
+  "provider": "brave",
+  "max_searches": 4,
+  "key_env": "BRAVE_SEARCH_API_KEY",
+  "trusted": {
+    "www.ipcc.ch": "ipcc",
+    "www.nationalacademies.org": "national-academies",
+    "science.nasa.gov": "nasa",
+    "climate.nasa.gov": "nasa",
+    "www.iau.org": "iau",
+    "www.bipm.org": "bipm",
+    "www.nist.gov": "nist"
+  }
+}

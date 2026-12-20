@@ -30,10 +30,13 @@ class Programs:
                 "limits": {"max_tokens": 0, "max_subagents": 48 if self.mode == "research" else 10, "max_retries": 1,
                            "max_meta_depth": 0, "max_depth": 0, "max_subdivisions": 0}}
 
-    def ask(self, role, model, ctx):
-        program = self.scripts[role]
-        require(digest(program.read_bytes()) == self.fingerprints[role], "Study program changed during execution")
+    @staticmethod
+    def arguments(role, ctx):
         arg = {"data": ctx["goal"]["data"]}
+        if ctx.get("phase") == "evidence":
+            return {"phase": "evidence", "goal": ctx["goal"], "evidence": ctx["evidence"]}
+        if "web" in ctx:
+            arg["web"] = ctx["web"]
         if role == "hypothesizer":
             arg.update(goal=ctx["goal"], failures=ctx["failures"], number=ctx["number"])
         elif role == "reviewer":
@@ -45,6 +48,16 @@ class Programs:
             arg.update(hypothesis=ctx["hypothesis"], test=ctx["test"])
         if role == "builder":
             arg["previous"] = ctx["previous"]
+        if role == "hypothesizer" and "tree" in ctx:
+            arg["tree"] = ctx["tree"]
+        if role != "reviewer" and "inbox" in ctx:
+            arg["inbox"] = ctx["inbox"]
+        return arg
+
+    def ask(self, role, model, ctx):
+        program = self.scripts[role]
+        require(digest(program.read_bytes()) == self.fingerprints[role], "Study program changed during execution")
+        arg = self.arguments(role, ctx)
         try:
             proc = subprocess.run([sys.executable, "-I", "-B", str(program)],
                                   input=encode(arg).encode(), cwd=self.directory,

@@ -53,6 +53,8 @@ Use a fresh output directory for each run. Inspect the exit status before contin
 
 ## Prepare the manuscript and human review
 
+Inspect the [task tree and conversation history](docs/observability.md) locally. Keep `.lighthouse/` out of the PR. Check `tree.json`, the task reports and any excerpts for sensitive material. For a claim of prior consensus, inspect both sources, their independence, the scope of the claim and the review rationale. Disclose web queries and external costs in aggregate.
+
 Write `analysis.md` with a title and level-two headings `Abstract`, `Method`, `Results`, `Limitations` and `Sources`. Include the practical implication, testable prediction, negative evidence and scope. Explain what the certificate covers and what needs a fresh calculation. Disclose any local assistant or model use outside the ledger. Inspect every generated attachment. Files excluded by Git ignore rules need particular scrutiny. Never force-add sensitive evidence.
 
 ```sh

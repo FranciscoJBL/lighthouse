@@ -12,6 +12,8 @@ from .config import Exhausted, Scope, config, goal
 from .study import Programs
 from .kernel import Invalid, contract, encode, require
 from .meter import Ledger
+from .observe import Monitor
+from .evidence import Discovery, SEARCH_ROLES, assess_review
 from .proof import Compiler, Verifier, digest, proof_path
 
 
@@ -80,6 +82,7 @@ class Research:
     def __init__(self, settings=None, agents=None, output=None, progress=None):
         self.cfg = config({} if settings is None else settings)
         self.mode = self.cfg["mode"]
+        self.web = Discovery(self.cfg.get("web", {}))
         self.attachments = Attachments()
         self.custom = agents is not None
         require(agents is not None or self.cfg["backend"] == "chat",
@@ -92,6 +95,7 @@ class Research:
         self.slots = asyncio.Semaphore(self.cfg["limits"]["max_parallel"])
         self.progress, self.output = progress, Path(output) if output else None
         self.events = []
+        self.monitor = Monitor(self.output, self.mode, self.cfg.get("trace", "full"))
         self.compiler, self.verifier = Compiler(), Verifier()
         self.started = None
 
@@ -99,6 +103,7 @@ class Research:
         event = {"seq": len(self.events) + 1, "ms": round((time.monotonic() - self.started) * 1000),
                  "node": node["id"], "phase": phase, "message": message, **extra}
         self.events.append(event)
+        self.monitor.event(node, event)
         if self.output:
             with (self.output / "events.jsonl").open("a", encoding="utf-8") as f:
                 f.write(encode(event) + "\n")
@@ -106,6 +111,45 @@ class Research:
             self.progress(copy.deepcopy(event))
 
     async def ask(self, node, scope, role, **extra):
+        results = []
+        enabled = role in SEARCH_ROLES and self.web.provider != "off"
+        self.monitor.prepare(node["id"], role, extra)
+        while True:
+            if enabled:
+                extra["web"] = {"provider": self.web.provider, "remaining": self.web.limit - self.web.used,
+                                "results": results}
+            reply, sender = await self.invoke(node, scope, role, **extra)
+            if "search" not in reply:
+                break
+            require(enabled and set(reply) == {"search"}, "Unexpected search request")
+            if self.web.used >= self.web.limit:
+                raise Exhausted("Search allowance exhausted")
+            query = reply["search"]
+            number = self.web.reserve(query)
+            self.monitor.message(node["id"], "search", sender, "web", query, phase="search", call=sender)
+            async with self.slots:
+                found = await asyncio.to_thread(self.web.fetch, query, number)
+            found["query"] = query
+            self.emit(node, "search", f"Search {number} returned {len(found['items'])} records",
+                      provider=self.web.provider, number=number)
+            self.monitor.message(node["id"], "results", "web", sender, found, phase="search", call=sender)
+            results.append(found)
+        if "known_solution" in reply:
+            require(enabled, "Prior knowledge requires retrieved evidence")
+            candidate = self.web.assess(reply.pop("known_solution"), results)
+            if candidate["score"] == 2:
+                verdict, reviewer = await self.invoke(node, scope, "reviewer", phase="evidence",
+                                                      evidence=candidate)
+                candidate["reviewer"] = reviewer
+                assess_review(candidate, verdict)
+            # Keep full retrieved text in the private journal. Publish only citation metadata.
+            for source in candidate["references"]:
+                source.pop("summary", None)
+            node.setdefault("evidence", []).append(candidate)
+            self.emit(node, "evidence", candidate["reason"], confidence=candidate["confidence"])
+        return reply
+
+    async def invoke(self, node, scope, role, **extra):
         async with self.slots:
             if not scope.remaining()["max_subagents"]:
                 raise Exhausted("Budget exhausted for max_subagents")
@@ -113,9 +157,9 @@ class Research:
             agent = f"{role}-{serial}"
             model = self.cfg["roles"][role]
             context = {"goal": node["goal"], "level": node["level"], "remaining": scope.remaining(), **extra}
-            if "hypothesis" in node:
+            if "hypothesis" in node and extra.get("phase") != "evidence":
                 context.update(hypothesis=node["hypothesis"], test=node["test"])
-            if "contract" in node:
+            if "contract" in node and extra.get("phase") != "evidence":
                 context["contract"] = node["contract"]
             remote = isinstance(self.agents, Chat)
             if remote:
@@ -123,23 +167,34 @@ class Research:
                 ticket = self.ledger.reserve(body)
             scope.reserve("max_subagents")
             self.emit(node, "agent", f"{role} · {model}", agent=agent, role=role, model=model)
-            # Keep mutable internal state private.
-            if remote:
-                envelope = {}
-                try:
-                    envelope = await asyncio.to_thread(self.agents.send, body)
-                finally:
-                    row = self.ledger.settle(ticket, model, agent, envelope.get("usage"))
-                    self.emit(node, "usage", "API usage recorded" if row["measured"] else "Unknown API usage", **row)
-                if self.ledger.blocked:
-                    raise Exhausted("Missing, inconsistent or unexpectedly high token usage. Further requests blocked.")
-                reply = self.agents.parse(envelope)
-            else:
-                reply = await asyncio.to_thread(self.agents.ask, role, model, copy.deepcopy(context))
-            require(type(reply) is dict and len(encode(reply)) <= 512000, f"Invalid response from {role}")
-            reply = copy.deepcopy(reply)
-            self.attachments.capture(node, agent, reply.pop("artifacts", []))
-            return reply
+            transmitted = self.agents.arguments(role, context) if self.study else context
+            phase = extra.get("phase", role)
+            self.monitor.request(node, agent, role, transmitted, phase)
+            try:
+                if remote:
+                    envelope = {}
+                    try:
+                        envelope = await asyncio.to_thread(self.agents.send, body)
+                    finally:
+                        row = self.ledger.settle(ticket, model, agent, envelope.get("usage"))
+                        self.emit(node, "usage", "API usage recorded" if row["measured"] else "Unknown API usage", **row)
+                    if self.ledger.blocked:
+                        raise Exhausted("Missing, inconsistent or unexpectedly high token usage. Further requests blocked.")
+                    reply = self.agents.parse(envelope)
+                else:
+                    reply = await asyncio.to_thread(self.agents.ask, role, model, copy.deepcopy(context))
+                require(type(reply) is dict and len(encode(reply)) <= 512000, f"Invalid response from {role}")
+                reply = copy.deepcopy(reply)
+                require("search" not in reply or set(reply) == {"search"}, "A search must be sent alone")
+                self.monitor.ms = round((time.monotonic() - self.started) * 1000)
+                self.monitor.response(node, agent, role, reply, phase)
+                self.attachments.capture(node, agent, reply.pop("artifacts", []))
+                return reply, agent
+            except Exception as exc:
+                self.monitor.ms = round((time.monotonic() - self.started) * 1000)
+                self.monitor.message(node["id"], "error", agent, "orchestrator",
+                                     type(exc).__name__, phase=phase, call=agent)
+                raise
 
     async def review(self, node, scope, phase, **content):
         result = await self.ask(node, scope, "reviewer", phase=phase, **content)
@@ -158,6 +213,7 @@ class Research:
             self.output.mkdir(parents=True, exist_ok=False)
             (self.output / "proofs").mkdir()
         self.started = time.monotonic()
+        self.monitor.start()
         root = await self.solve(source, "R", 0, self.scope, ())
         status = root["status"]
         if status == "verified" and "contract" not in source:
@@ -168,6 +224,10 @@ class Research:
                             **self.ledger.summary()},
                   "settings": {k: self.cfg[k] for k in ("backend", "models", "roles", "limits", "prices", "distinct_reviewer_model")},
                   "root": root, "events": self.events}
+        if self.web.provider != "off":
+            result["usage"].update(web_searches=self.web.used, web_provider=self.web.provider)
+            result["settings"]["web"] = {"provider": self.web.provider, "max_searches": self.web.limit,
+                                          "trusted": self.web.trusted}
         if self.custom:
             result["settings"]["backend"] = "custom"
             if not getattr(self.agents, "offline", False) and not isinstance(self.agents, Chat):
@@ -181,9 +241,10 @@ class Research:
             write_tree(result, self.output, self.attachments.files)
             (self.output / "report.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
             (self.output / "report.html").write_text(html_report(result), encoding="utf-8")
+        self.monitor.finish(result)
         return result
 
-    async def solve(self, item, name, level, scope, ancestors):
+    async def solve(self, item, name, level, scope, ancestors, parent=None, why=None):
         prior = []
         research = self.mode == "research"
         signature = encode([item["problem"], item["success"], item["data"], level])
@@ -191,7 +252,7 @@ class Research:
             number = len(prior) + 1
             node = {"id": trial_id(name, self.mode, number), "level": level, "goal": item,
                     "children": [], "attempts": [], "audits": [], "meta": None, "artifacts": []}
-            self.emit(node, "start", item["problem"], level=level)
+            self.emit(node, "start", item["problem"], level=level, task=name, parent=parent, trial=number, why=why)
             retry = False
             try:
                 if signature in ancestors:
@@ -219,7 +280,7 @@ class Research:
                 node.update(status="exhausted", reason=str(exc))
             except Exception as exc:
                 node.update(status="error", reason=f"{type(exc).__name__}: {str(exc)[:500]}")
-            self.emit(node, "finish", node["reason"], status=node["status"])
+            self.emit(node, "finish", node["reason"], status=node["status"], retry=retry)
             if not retry:
                 node["prior"] = prior
                 return node
@@ -299,7 +360,7 @@ class Research:
             nested = scope.descend(True, {})
         except Exhausted as exc:
             raise Stop("unverifiable", f"{obstacle} · {exc}") from exc
-        sub = await self.solve(meta_target(item, obstacle), node["id"] + ".M", level + 1, nested, lineage)
+        sub = await self.solve(meta_target(item, obstacle), node["id"] + ".M", level + 1, nested, lineage, node["id"], obstacle)
         node["meta"] = sub
         if sub["status"] != "verified":
             state = sub["status"] if sub["status"] in ("error", "exhausted") else "unverifiable"
@@ -328,8 +389,8 @@ class Research:
         branches = [scope.descend(False, caps) for _, _, caps in prepared]
         scope.reserve("max_subdivisions", len(tasks))
         self.emit(node, "plan", f"{len(tasks)} dependencies", why=[t[1] for t in prepared])
-        jobs = [self.solve(child, f"{node['id']}.{idx}", 0, child_scope, lineage)
-                for idx, ((child, _, _), child_scope) in enumerate(zip(prepared, branches), 1)]
+        jobs = [self.solve(child, f"{node['id']}.{idx}", 0, child_scope, lineage, node["id"], why)
+                for idx, ((child, why, _), child_scope) in enumerate(zip(prepared, branches), 1)]
         children = await asyncio.gather(*jobs)
         node["children"] = children
         for child, (_, why, _) in zip(children, prepared):
@@ -372,7 +433,7 @@ class Research:
                                                    explanation=attempt["explanation"], children=children)
                     # Allow the meta-task to repair an insufficient contract.
                     if ok and node["level"] > 0:
-                        target = {"id": node["id"], "goal": node["goal"]["target"],
+                        target = {"id": node["id"], "goal": node["goal"]["target"], "target_check": True,
                                   "artifacts": node["artifacts"],
                                   "level": node["level"] - 1, "contract": answer,
                                   "audits": node.setdefault("target_audits", [])}
