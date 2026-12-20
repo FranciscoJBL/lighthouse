@@ -126,6 +126,15 @@ def audits(node):
 def usage_panel(u):
     def fmt(x):
         return "Unknown" if x is None else f"{x:,}"
+    if "subscription" in u:
+        sub = u["subscription"]
+        def points(v):
+            return "Unknown" if v is None else e(v) + " pp"
+        cap = points(sub["limit"]) if sub["limit"] is not None else "Calls only"
+        return (f'<div class="metrics"><div><strong>{fmt(u["total_tokens"])}</strong><span>CLI tokens</span></div>'
+                f'<div><strong>{points(sub["points"])}</strong><span>Observed account change · {cap}</span></div>'
+                f'<div><strong>{u["plan_calls"]}</strong><span>Subscription calls</span></div></div>'
+                + block("Plan windows and role usage", code(u)))
     cost = "Unknown" if u["cost_usd"] is None else "USD " + e(u["cost_usd"])
     return (f'<div class="metrics"><div><strong>{fmt(u["total_tokens"])}</strong><span>Tokens used · '
             f'{fmt(u["max_tokens"])} limit</span></div><div><strong>{cost}</strong><span>Estimated API cost</span>'
@@ -147,7 +156,7 @@ def html_report(r):
     rows = "".join(f'<tr><td>{v["seq"]}</td><td>{e(v["node"])}</td><td>{e(v["phase"])}</td><td>{e(v["message"])}</td></tr>'
                    for v in r["events"])
     mode = {"study": "Independent study programs", "chat": "Models via API",
-            "custom": "Custom agent provider"}[r["settings"]["backend"]]
+            "plan": "Subscription CLI", "custom": "Custom agent provider"}[r["settings"]["backend"]]
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -163,4 +172,4 @@ def html_report(r):
 {branch(n)}<h2>Reproducibility</h2>
 {block("Original problem",code(n["goal"]))}{block("Models and budgets",code(r["settings"]))}
 {block("Event log · "+str(len(r["events"])), "<table>"+rows+"</table>")}
-<footer><span>LIGHTHOUSE 0.6</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""
+<footer><span>LIGHTHOUSE 0.7</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""

@@ -14,6 +14,7 @@ from .coordination import Alternatives, Knowledge, claims, hypothesis_check, obl
 from .study import Programs
 from .kernel import Invalid, contract, encode, require
 from .meter import Ledger
+from .plans import Plan
 from .observe import Monitor
 from .evidence import Discovery, SEARCH_ROLES, assess_review
 from .proof import Compiler, Verifier, digest, proof_path
@@ -89,9 +90,13 @@ class Research:
         self.web = Discovery(self.cfg.get("web", {}))
         self.attachments = Attachments()
         self.custom = agents is not None
-        require(agents is not None or self.cfg["backend"] == "chat",
-                "Choose a chat configuration or use the study command")
-        self.agents = agents if agents is not None else Chat(self.cfg)
+        if self.cfg["backend"] == "plan":
+            require(agents is None, "A plan budget requires the native CLI provider")
+            self.agents = Plan(self.cfg)
+        else:
+            require(agents is not None or self.cfg["backend"] == "chat",
+                    "Choose a provider or use the study command")
+            self.agents = agents if agents is not None else Chat(self.cfg)
         self.study = isinstance(self.agents, Programs)
         require(not self.study or self.agents.mode == self.mode, "Study mode does not match its programs")
         self.ledger = Ledger(self.cfg)
@@ -177,7 +182,7 @@ class Research:
         # Reserve only known parent envelopes. Unknown future answers and
         # dependencies still pass through the ordinary per-request admission gate.
         tokens = 0
-        if isinstance(self.agents, Chat):
+        if isinstance(self.agents, (Chat, Plan)):
             known = {k: node[k] for k in ("goal", "level", "hypothesis", "test", "contract") if k in node}
             for role in closing:
                 body = self.agents.prepare(role, self.cfg["roles"][role], known)
@@ -200,8 +205,17 @@ class Research:
                 context.update(hypothesis=node["hypothesis"], test=node["test"])
             if "contract" in node and extra.get("phase") != "evidence":
                 context["contract"] = node["contract"]
-            remote = isinstance(self.agents, Chat)
+            plan = isinstance(self.agents, Plan)
+            remote = isinstance(self.agents, (Chat, Plan))
             if remote:
+                if plan:
+                    self.agents.budget.check()
+                    if self.ledger.blocked or self.ledger.available() <= 0:
+                        raise Exhausted("Token budget unavailable for a subscription call")
+                    await asyncio.to_thread(self.agents.admit, model)
+                    allowance = self.agents.budget
+                    if allowance.limit is not None:
+                        context["remaining"]["plan_points"] = round(allowance.limit - allowance.spent(), 8)
                 body = self.agents.prepare(role, model, copy.deepcopy(context))
                 ticket = self.ledger.reserve(body)
             scope.reserve("max_subagents")
@@ -216,7 +230,13 @@ class Research:
                         envelope = await asyncio.to_thread(self.agents.send, body)
                     finally:
                         row = self.ledger.settle(ticket, model, agent, envelope.get("usage"))
-                        self.emit(node, "usage", "API usage recorded" if row["measured"] else "Unknown API usage", **row)
+                        try:
+                            if plan:
+                                await asyncio.to_thread(self.agents.settle, row, envelope, node["id"])
+                        finally:
+                            label = "Subscription" if plan else "API"
+                            message = label + (" usage recorded" if row["measured"] else " usage unknown")
+                            self.emit(node, "usage", message, **row)
                     if self.ledger.blocked:
                         raise Exhausted("Missing, inconsistent or unexpectedly high token usage. Further requests blocked.")
                     reply = self.agents.parse(envelope)
@@ -280,6 +300,9 @@ class Research:
             result["usage"].update(web_searches=self.web.used, web_provider=self.web.provider)
             result["settings"]["web"] = {"provider": self.web.provider, "max_searches": self.web.limit,
                                           "trusted": self.web.trusted}
+        if isinstance(self.agents, Plan):
+            self.agents.summary(result["usage"])
+            result["settings"]["plan_budget"] = self.cfg["plan_budget"]
         if self.custom:
             result["settings"]["backend"] = "custom"
             if not getattr(self.agents, "offline", False) and not isinstance(self.agents, Chat):

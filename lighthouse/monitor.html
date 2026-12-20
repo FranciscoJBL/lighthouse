@@ -428,6 +428,7 @@ function inspect(){
      property('Prediction on this witness',n.claims?.hypothesis?.replaceAll('_',' '))+property('Prediction check',n.check)+
      property('Unverified assumptions',n.claims?.assumptions?.length?n.claims.assumptions:null)+
      property('Proposed alternatives',n.alternatives||n.alternative)+property('Selected strategies',n.strategies||n.strategy)+
+     property('Subscription calls · observed percentage points',n.subscription)+
      property('Delegation budget',n.budget)+property('Regression',n.regression)+property('Rechecked certificate',n.reuse)+
      (n.reuse?.run==='current'?'<button class="control" data-node="'+esc(n.reuse.node)+'">Inspect source task</button>':'')+
      property('Explanation',n.explanation)+property('Answer',n.answer)+property('Artifacts',n.files?.length?n.files:null)+

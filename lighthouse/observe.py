@@ -102,6 +102,12 @@ class Monitor:
             return
         base = self.tasks[key]
         update = {"id": key, "phase": phase}
+        if phase == "usage" and "provider" in event:
+            row = {k: event.get(k) for k in ("agent", "provider", "total_tokens", "plan_points")}
+            for ident in dict.fromkeys((key, base)):
+                history = self.nodes[ident].get("subscription", [])
+                self.publish({"id": ident, "subscription": [*history, row]})
+            return
         if phase == "evidence":
             evidence = clean(n["evidence"][-1])
             update["evidence"] = evidence

@@ -21,6 +21,8 @@ The [chat protocol](../lighthouse/chat.py) adds a director and planner. The dire
 
 Python callers can implement `ask(role, model, context)` and use `Research(settings, agents=provider, output=path)`. The default for custom accounting is unknown. Declare `offline = True` only for strictly local computation. An adapter must enforce its own provider limits. See [the engine](../lighthouse/engine.py) for the call boundary.
 
+For a [subscription run](subscriptions.md), the same role instructions are sent through a local provider CLI. A role can see `remaining.plan_points` when the user requested a percentage allowance. Only native transport metadata can settle a charge. Never use account usage or tokens claimed in an agent answer. The CLI host, any assistant writing the study and the roles invoked by the engine are separate accounting boundaries.
+
 ## Coordination fields
 
 - A planner receives `delegation` with `finish`, `per_child`, `affordable` and `parent_tokens`. This is a limit on delegation at planning time. The engine rechecks actual capacity before dispatch.

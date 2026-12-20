@@ -1,6 +1,6 @@
 # What a research certificate can establish
 
-Lighthouse technical report · Version 0.6.0 · December 2026
+Lighthouse technical report · Version 0.7.0 · December 2026
 
 ## Abstract
 
@@ -80,9 +80,11 @@ Each study has an editorial report and a separate technical log. The manuscript 
 
 ## Resource accounting
 
-Chat invocations reserve capacity against a shared token allowance before dispatch. Settlement uses provider-reported input, cache and completion counts. Uncertain usage blocks new requests, and a missing price leaves the estimated charge unknown. Reservations assume a bounded message envelope and a provider that observes the requested output cap. A hard monetary ceiling requires provider-side enforcement. The built-in ledger does not measure subscription usage, external research time or manuscript preparation.
+Chat invocations reserve capacity against a shared token allowance before dispatch. Settlement uses provider-reported input, cache and completion counts. Uncertain usage blocks new requests, and a missing price leaves the estimated charge unknown. Reservations assume a bounded message envelope and a provider that observes the requested output cap. A hard monetary ceiling requires provider-side enforcement. External research time and manuscript preparation remain outside the ledger.
 
-Before starting a group of dependencies, the parent reserves its closing calls and each sibling's minimum. Chat runs also hold the known portions of closing request envelopes. A run can still stop if future input grows or additional work becomes necessary. Reservations expire when the group returns, including after an error. See [admission costs](coordination.md#b-delegate-only-the-surplus) for the calculation.
+[Subscription runs](subscriptions.md) share the call tree and token ledger. One role at a time runs through a native Codex or Claude Code CLI. The engine reads account usage before and after each call, takes the largest window change per provider and sums those changes. This prevents double counting overlapping windows on a single plan. The user can opt into call and token limits alone. A quota observation can include concurrent work outside Lighthouse or lag behind actual usage. Thresholds stop subsequent dispatch and cannot interrupt work already billed. The ledger therefore reports observed percentage points separately from tokens and API charges.
+
+Before starting a group of dependencies, the parent reserves its closing calls and each sibling's minimum. Chat and subscription runs also hold the known portions of closing request envelopes. A run can still stop if future input grows or additional work becomes necessary. Reservations expire when the group returns, including after an error. See [admission costs](coordination.md#b-delegate-only-the-surplus) for the calculation.
 
 ## An observed failure and recovery
 

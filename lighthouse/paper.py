@@ -84,6 +84,13 @@ def usage_text(usage):
     web = (f"{value('web_searches')} searches via {value('web_provider')}. "
            if usage.get("web_provider") else "")
     reuse = f"{value('reused')} reused certificates. " if "reused" in usage else ""
+    if "subscription" in usage:
+        sub = usage["subscription"]
+        points = sub.get("points")
+        change = "unknown" if points is None else f"{points} percentage points"
+        return (web + reuse + f"{value('plan_calls')} subscription calls · {value('total_tokens')} CLI tokens. "
+                f"Observed plan consumption was {change}. Account activity can include other sessions. "
+                "Subscription charges and external costs are unknown.")
     return (web + reuse + f"{value('subagents')} role calls · {value('api_calls')} model API calls · "
             f"{value('total_tokens')} tokens · estimated USD {value('cost_usd')}. "
             "External tools, subscriptions and editorial work are outside the ledger.")

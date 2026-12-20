@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 import math
+import re
 from .kernel import bounded, encode, require
 
 
@@ -47,12 +48,12 @@ class Limits:
 
 def config(raw):
     require(type(raw) is dict and set(raw) <= {"web", "trace", "mode", "backend", "models", "roles", "limits",
-            "distinct_reviewer_model", "endpoint", "key_env", "prices"}, "Invalid configuration")
+            "distinct_reviewer_model", "plan_budget", "endpoint", "key_env", "prices"}, "Invalid configuration")
     require(raw.get("trace", "full") in ("full", "metadata"), "Unknown trace level")
     mode = raw.get("mode", "build")
     require(mode in MODES, "Choose build or research mode")
     backend = raw.get("backend", "custom")
-    require(backend in ("custom", "chat"), "Unsupported backend")
+    require(backend in ("custom", "chat", "plan"), "Unsupported backend")
     models = raw.get("models", ["local"] if backend == "custom" else [])
     require(type(models) is list and len(models) > 0 and all(type(m) is str and m.strip() for m in models),
             "Supply at least one model")
@@ -73,7 +74,30 @@ def config(raw):
         require(type(rate) is dict and {"input", "output"} <= set(rate) <= {"input", "output", "cached"}
                 and all(type(n) in (int, float) and 0 <= n <= 10**9 and math.isfinite(n)
                         for n in rate.values()), "Expected nonnegative USD rates per million tokens")
-    limits = Limits.parse(raw.get("limits", {}))
+    supplied = raw.get("limits", {})
+    if backend == "plan":
+        require("endpoint" not in raw and "key_env" not in raw and not prices,
+                "Plan runs cannot use API settings")
+        raw = {"trace": "metadata", **raw}
+        require(all(re.fullmatch(r"(codex|claude)(:[a-zA-Z0-9][a-zA-Z0-9._-]{0,100})?", m)
+                    for m in models), "Expected codex or claude with an optional :model")
+        policy = raw.get("plan_budget")
+        require(type(policy) is dict and set(policy) in ({"percent"}, {"calls_only"}),
+                "Supply a subscription percentage or an explicit calls-only budget")
+        if "percent" in policy:
+            amount = policy["percent"]
+            require(type(amount) in (int, float) and 0 <= amount <= 100, "Expected 0 to 100 percentage points")
+        else:
+            require(policy["calls_only"] is True and type(supplied) is dict and "max_subagents" in supplied,
+                    "Calls-only mode requires an explicit max_subagents")
+        require(type(supplied) is dict and supplied.get("max_parallel", 1) == 1,
+                "Plan usage is measured serially. Set max_parallel to one.")
+        supplied = {**supplied, "max_parallel": 1}
+        if distinct:
+            require(all(":" in m for m in models), "Pin model IDs to request reviewer model separation")
+    else:
+        require("plan_budget" not in raw, "Plan budgets require the plan backend")
+    limits = Limits.parse(supplied)
     return {**raw, "mode": mode, "prices": prices, "backend": backend, "roles": roles, "models": models,
             "limits": asdict(limits), "distinct_reviewer_model": distinct}
 

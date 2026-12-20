@@ -13,6 +13,7 @@ def currency(amount):
 class Ledger:
     def __init__(self, cfg):
         self.limit = cfg["limits"]["max_tokens"]
+        self.plan = cfg["backend"] == "plan"
         self.prices = cfg["prices"]
         self.held = self.reserved = self.spent = self.uncertain = 0
         self.blocked = False
@@ -65,7 +66,9 @@ class Ledger:
             row.update(measured=False, cost_usd=None)
             return row
         self.spent += total
-        if x > prompt_bound or y > output_bound:
+        # CLI wrappers add their own prompts and do not expose a hard output ceiling.
+        exceeded = self.spent > self.limit if self.plan else (x > prompt_bound or y > output_bound)
+        if exceeded:
             self.blocked = True
         cost = None
         if model in self.prices:

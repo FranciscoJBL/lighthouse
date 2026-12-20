@@ -22,7 +22,9 @@ Work from the repository root. [Codex](https://developers.openai.com/codex/guide
 
 A useful first request is “Read AGENTS.md and CONTRIBUTING.md. Inspect the source of my question. Propose a falsifiable test, a separate review method and a spending limit. Flag any missing permission or evidence before running anything.”
 
-There are two independent ways to participate. A coding assistant can write or audit local programs and reports using its own session. Running the built-in chat client separately requires an explicitly configured compatible endpoint. Local authorship does not connect a subscription to the orchestration engine. Keep account keys out of the repository. An ordinary Python contributor can do the entire local workflow without a model account.
+The checkout includes a project skill in both supported discovery paths. Codex and Gemini CLI read `.agents/skills/lighthouse`. Claude Code reads `.claude/skills/lighthouse`. Keep both SKILL.md files identical. A contributor in another project can install the same workflow with `lighthouse skill --install .`.
+
+A coding assistant can write or audit programs using its own session. That session is outside Lighthouse accounting. Local Python studies need no model account. The engine can separately use an approved API or an explicit [subscription budget](docs/subscriptions.md). Keep keys, absolute account readings and private traces out of the repository. Disclose other activity that may have affected reported consumption.
 
 ## Branch and input
 
