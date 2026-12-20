@@ -1,15 +1,13 @@
-## Finding
+## What should the reader decide?
 
-Summarize the result and its resolving evidence in plain English.
+Give the finding or change in one sentence. Name the most important assumption that needs human review.
 
-## Scope and provenance
+## Evidence and scope
 
-Name the external source, version, observation window and exclusions. Link the study report and original input.
+For a contribution, paste the output of `python -m lighthouse pr problems/SLUG --repo OWNER/REPO` in place of this template. Include the linked task hierarchy, failed hypotheses, artifacts, data provenance, method, strongest limitation and reproducible commands.
 
-## How to check the result
+For a framework change, describe the changed behavior, compatibility and test results. Keep study files in their own PRs.
 
-Include the replay command, the full recomputation command, dependencies, the independent method and the most informative failed challenge.
+## Accountability
 
-## Decision requested
-
-Identify the assumptions that need human review. Disclose model use, token counts, estimated charges, uncertainties and conflicts. Leave research PRs open for a human integration decision.
+Disclose tools, roles, model usage, estimated charges and unknown costs. Identify anything that was not tested. Keep integration a human decision.

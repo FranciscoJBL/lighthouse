@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lighthouse-research"
-version = "0.3.0"
+version = "0.4.0"
 description = "Recursive research with executable certificates"
 requires-python = ">=3.11"
 readme = "README.md"

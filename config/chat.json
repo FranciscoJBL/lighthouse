@@ -1,4 +1,5 @@
 {
+  "mode": "build",
   "backend": "chat",
   "endpoint": "http://127.0.0.1:1234/v1/chat/completions",
   "models": [
@@ -9,7 +10,8 @@
     "planner": "local-model",
     "builder": "local-model",
     "reviewer": "local-model",
-    "adversary": "local-model"
+    "adversary": "local-model",
+    "hypothesizer": "local-model"
   },
   "limits": {
     "max_retries": 2,
@@ -19,6 +21,7 @@
     "max_subagents": 48,
     "max_parallel": 3,
     "max_tokens": 32000,
-    "max_output_tokens": 1024
+    "max_output_tokens": 1024,
+    "max_hypotheses": 3
   }
 }

@@ -23,8 +23,18 @@ At level>0 the required answer is a contract for the preceding level. The curren
 Choose positive AND negative examples before constructing an answer. At level 1 cases contain witnesses,
 at level 2 they contain Python contracts. Exceptions do not count as negative classifications.
 The target field is the goal for the requested contract. Calibration is limited evidence.
-Optional limits may only reduce max_subagents, max_subdivisions, max_depth, max_meta_depth and max_retries."""
+Optional limits may only reduce max_subagents, max_subdivisions, max_depth, max_meta_depth, max_retries and max_hypotheses.
+When supplied, use the current hypothesis and test to guide the work. Preserve all original success
+requirements. Treat a hypothesis as a conjecture. Report evidence against it honestly.
+Any role may add artifacts, an array of {"name":"file.ext","text":"UTF-8 content"} or
+{"name":"file.ext","base64":"encoded bytes"}. Use portable filenames, no paths or secrets.
+Attachments are inert. The answer must stand on its own."""
 TASK = {
+    "hypothesizer": """Propose one falsifiable hypothesis for this exact goal and a test that could
+disprove it. Return {"hypothesis":"specific proposition","test":"observable failure condition"}.
+Use failures from earlier trials to change direction. Do not repeat a rejected hypothesis, change
+the goal, modify a pinned rule or assume a failed search disproves a conjecture. For a meta-task
+propose a way to make its target verifiable.""",
     "director": """Find a checkable rule or name the obstacle. Return {"contract":...,"limits":{}}
 or {"obstacle":"explanation"}. If feedback contains a counterexample, repair that gap without
 hardcoding or weakening the goal. Do not solve the original task.""",

@@ -1,27 +1,48 @@
 # Lighthouse
 
-Lighthouse separates a research question, a proposed answer, an executable criterion and an independent review. A reader can recheck an archived certificate without calling a model.
+Lighthouse builds verifiable deliverables and investigates questions through successive hypotheses. Both modes keep the question, executable criterion, proposed answer and review decision separate. A reader can recheck an archived certificate without calling a model.
 
 **Python 3.11+ · MIT · Standard-library core**
 
 [Architecture](docs/architecture.md) · [Submit a study](CONTRIBUTING.md) · [Research proposals](https://github.com/FranciscoJBL/lighthouse/pulls?q=is%3Apr+is%3Aopen) · [Accepted studies](problems/README.md)
 
+## Choose a mode
+
+| Mode | Starting point | When a solution fails |
+| --- | --- | --- |
+| `build` (default) | Define a verifiable deliverable. | Repair the candidate under the same rule within the retry limit. |
+| `research` | Propose a hypothesis and specify what would falsify it. | After local attempts fail, use the recorded diagnostics to propose a different hypothesis. |
+
+Both take the same problem JSON. Set `mode` in your configuration or override it with `--mode`. The mode applies to the central problem, every subcase and every task that searches for a verification rule. The default of three proposals includes the first. One run shares a single budget. Changing a hypothesis cannot replenish it.
+
+```sh
+python -m lighthouse run problem.json --config provider.json --mode build --out runs/build
+python -m lighthouse run problem.json --config provider.json --mode research --max-hypotheses 3 --out runs/search
+```
+
+A local `study` runs a fixed criterion and programs instead of a model planner. In research mode supply a fourth program, `hypothesizer.py`. See [the role and file protocol](docs/protocol.md) for inputs, artifacts and directory conventions.
+
 ## Start with the evidence
 
-A study lives on a dedicated research branch until it passes human review. Check out the branch referenced in its pull request. Replace SLUG with the directory name.
+Each question or construction lives on its own branch until human review. Check out the branch referenced in its pull request. Replace SLUG with the directory name.
 
 ```sh
 python -m lighthouse replay problems/SLUG/problem.json problems/SLUG/results
 python -m lighthouse paper problems/SLUG
+python -m lighthouse pr problems/SLUG --repo OWNER/REPO
 ```
 
-Replay rebuilds certificates from a restricted expression and data. It does not invoke the study's Python programs or a model. The second command binds an editorial narrative to checked evidence. To repeat the computation, first inspect the branch's source files and dependencies. The following command executes trusted Python programs and needs a fresh output directory.
+Replay rebuilds certificates from a restricted expression and data. It does not invoke the study's Python programs or a model. The second command binds an editorial narrative to checked evidence. The last prints the PR description for a committed v0.4 submission with links to the central report, subcases and artifacts. It never publishes. Archived v0.3 studies retain their original replay and manuscript formats. To repeat the computation, first inspect the branch's source files and dependencies. The following command executes trusted Python programs and needs a fresh output directory.
 
 ```sh
 python -m lighthouse study problems/SLUG --out runs/reproduction
 ```
 
 Use a trusted checkout of the core when inspecting third-party inputs. Program execution is not sandboxed. A study may depend on external packages. The Python core can run directly from the repository or be installed with `python -m pip install .`.
+
+## Contribute with a coding assistant
+
+[AGENTS.md](AGENTS.md) is the shared rulebook for Codex, Claude Code and Gemini CLI. The latter two have small import files at the repository root. Human authors and reviewers use [CONTRIBUTING.md](CONTRIBUTING.md). You can prepare and check local contributions without configuring a paid API.
 
 ## Model-driven research
 
@@ -43,6 +64,7 @@ Provide a JSON object containing `problem`, `success` and optional `data`. Use a
 | max_subdivisions | 12 | Ordinary parent-child edges across the tree |
 | max_depth | 5 | All edges from the root |
 | max_meta_depth | 2 | Nested formalization steps |
+| max_hypotheses | 3 | Total proposals per task in research mode, including the first |
 | max_retries | 2 | Additional attempts per contract and per proof |
 | max_parallel | 3 | Concurrent requests or certificate checks |
 | verify_seconds | 5 | Timeout per verification process |

@@ -33,6 +33,13 @@ def block(title, body, opened=False):
 
 def branch(n):
     parts = [f'<p>{e(n.get("why", n["goal"]["success"]))}</p>']
+    if "hypothesis" in n:
+        parts.append("<p><strong>Hypothesis</strong> " + e(n["hypothesis"])
+                     + "</p><p><strong>Test</strong> " + e(n["test"]) + "</p>")
+    for earlier in n.get("prior", []):
+        parts.append(block("Earlier hypothesis", branch(earlier)))
+    if n.get("artifacts"):
+        parts.append(block("Artifact inventory", code(n["artifacts"])))
     if n.get("obstacle"):
         parts.append(f'<p class="note">{e(n["obstacle"])}</p>')
     if n.get("meta"):
@@ -146,8 +153,8 @@ def html_report(r):
 <div><strong>{count}</strong><span>Compiled certificates</span></div></div>
 <section class="result"><span class="label">RESULT</span>{ans}<p>{outcome}</p></section>
 <p class="note">{note}</p>{("<h2>Adversarial checks</h2>" + audits(n)) if n.get("audits") else ""}
-<h2>Run usage</h2>{usage_panel(usage)}<h2>Research tree</h2>
+<h2>Run usage</h2>{usage_panel(usage)}<h2>Task tree</h2><p><a href="tasks/REPORT.md">Open task reports and attachments</a></p>
 {branch(n)}<h2>Reproducibility</h2>
 {block("Original problem",code(n["goal"]))}{block("Models and budgets",code(r["settings"]))}
 {block("Event log · "+str(len(r["events"])), "<table>"+rows+"</table>")}
-<footer><span>LIGHTHOUSE 0.3</span><span>{mode}</span></footer></main></html>"""
+<footer><span>LIGHTHOUSE 0.4</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""

@@ -1,16 +1,32 @@
 # What a research certificate can establish
 
-Lighthouse technical report · Version 0.3.0 · December 2026
+Lighthouse technical report · Version 0.4.0 · December 2026
 
 ## Abstract
 
 A successful computation can answer the wrong question. Lighthouse keeps the question, criterion, candidate answer and review decision as distinct records. Its central design choice is to freeze the criterion before construction and to test that criterion with an adversary. An independent verifier executes a certificate against the recorded input. A reviewer can still reject a mechanically valid answer. This report describes what a reader can reproduce, which judgments remain open and how a result reaches human review.
 
-## Two paths to a claim
+## The unit of work
+
+Lighthouse takes a problem, a success criterion and optional data. A build begins by making the outcome checkable. Research adds an earlier decision about what to test. For example, a hypothesis about the performance of a greedy station-selection rule can fail even when a different algorithm can solve the original coverage problem.
+
+| Stage | Build | Research |
+| --- | --- | --- |
+| Entry | Start with the goal. | Propose a falsifiable hypothesis and a test. |
+| Formalization | Derive a criterion or honor the supplied one. | Consider the hypothesis while preserving the full goal and any fixed criterion. |
+| Dependency | Each child begins at formalization. | Each child begins with its own hypothesis, including a child tasked with formalization itself. |
+| Repair | Return a diagnostic to the builder. | Repair under the current rule first. After local attempts fail, pass the trial history to the hypothesis agent. |
+| Exit | Report a result or a stopping condition. | Preserve earlier trials and report a result or a stopping condition. |
+
+The hypothesis agent receives the earlier propositions, proposed tests, statuses, failure stages, reasons and attempt diagnostics for the same task. Case and whitespace differences cannot turn an identical proposal into a fresh trial. Detecting paraphrases still depends on the agent and reviewer. The default cap is three proposals per task, including the first. The director can tighten a local cap. Descendants cannot increase an inherited allowance.
+
+A failure to build a candidate says something about a particular method and budget. It does not generally disprove a hypothesis. The portable certificate continues to check the encoded answer. A claim about the hypothesis itself requires a criterion that encodes that claim. The record therefore separates hypothesis history from the final verification decision.
+
+## Two execution paths
 
 **Open investigation.** A director proposes a boolean predicate for the requested outcome. If the translation fails, a bounded meta-task seeks an executable contract. It uses positive and negative cases chosen before candidate construction. An exception cannot count as a successful negative classification. A planner may create dependent subproblems. Siblings can run concurrently, but every dependency must succeed and the parent must still satisfy its own rule.
 
-**Pinned computational study.** An investigator defines the question, source snapshot and predicate before running three separate programs. The adversary challenges the rule, the builder computes a witness and the reviewer checks it by another method. This route skips model-driven planning and discovery. It is appropriate for a bounded empirical question whose criterion can already be stated precisely. The program path records executable fingerprints and runs with an HTTP token allowance of zero.
+**Pinned computational study.** An investigator defines the question, source snapshot and predicate before running separate programs. Research mode also uses a hypothesis program. The adversary challenges the rule, the builder computes a witness and the reviewer checks it by another method. This route skips model-driven planning and discovery. It is appropriate for a bounded empirical question whose criterion can already be stated precisely. The program path records executable fingerprints and runs with an HTTP token allowance of zero.
 
 ## The acceptance boundary
 
@@ -26,15 +42,29 @@ The compiler packages the input, predicate and witness with a restricted interpr
 
 The verifier and compiler share the kernel. A defect in that kernel can affect both. Study review therefore receives the original data and answer without the construction rationale. Separate processes improve isolation of state but do not prove independence of authorship or source quality. Trusted study programs execute with the operator's permissions. They require code review.
 
+## Preserving the work
+
+A task directory contains a short report, links to its dependencies and the attachments created by its agents. An earlier trial retains its entire subtree. The most recent trial occupies the task directory. Numbered subcases, a formalization task and prior trials appear beneath it only when needed. Each certificate has its own task and attempt identifier.
+
+An agent may return text or arbitrary bytes encoded in base64. The engine writes the decoded file beneath its producing invocation and records its length and SHA-256 digest. Identical filenames from two attempts occupy distinct directories. The engine never executes those files as part of verification. A certificate for an answer alone cannot establish the behavior of an attached script.
+
 ## What replay repeats
 
-Replay checks the archived input, reconstructs the certificate, reevaluates recorded probes and verifies the accepted witness. It does not repeat the original data collection, model judgments or scientific peer review. Independent replication requires a fresh computation, comparison with the primary source and inspection of the assumptions. Program fingerprints detect changes relative to a recorded run. They do not authenticate a publisher.
+Replay checks the archived input, reconstructs the certificate, reevaluates recorded probes and verifies the accepted witness. For version 3 records it also checks the task reports, artifact inventory and digests of archived proofs. Failed trials are preserved for inspection. Replay evaluates the selected solution path. It does not repeat the original data collection, model judgments or scientific peer review. Independent replication requires a fresh computation, comparison with the primary source and inspection of the assumptions. Program fingerprints detect changes relative to a recorded run. They do not authenticate a publisher.
 
-Each study has an editorial report and a separate technical log. The manuscript generator joins the researcher's analysis with the evidence only after successful replay and a check of the program fingerprints. Narrative claims and figures remain the author's responsibility. The publication unit is one branch and one human-readable pull request. Integration is a human decision.
+Each study has an editorial report and a separate technical log. The manuscript generator requires successful replay for a positive or conditional claim. For unresolved work it checks the archive and labels the outcome explicitly. Local study submissions also require a match between the recorded program fingerprints and the submitted programs. Narrative claims and figures remain the author's responsibility. The publication unit is one branch and one human-readable pull request. Integration is a human decision.
 
 ## Resource accounting
 
 Chat invocations reserve capacity against a shared token allowance before dispatch. Settlement uses provider-reported input, cache and completion counts. Uncertain usage blocks new requests, and a missing price leaves the estimated charge unknown. Reservations assume a bounded message envelope and a provider that observes the requested output cap. A hard monetary ceiling requires provider-side enforcement. The built-in ledger does not measure subscription usage, external research time or manuscript preparation.
+
+## An observed failure and recovery
+
+We exercised the orchestration logic on the [Santiago Metro coverage problem](https://github.com/FranciscoJBL/lighthouse/pull/2). A local hypothesis program proposed that choosing the station with the largest immediate gain, breaking ties in directory order, would reach the incidence lower bound. This procedure needed nine stations for double coverage. The fixed rule required a feasible selection at the lower bound of seven. A second construction attempt under the same hypothesis failed the same check.
+
+The program used the failed size condition to select a different method. A dynamic program retained the shortest selection for each vector of capped line counts. It found four stations for single coverage and seven for double coverage. A separate program enumerated all 131,072 subsets of the 17 candidate stations. This run used eight local role calls and no model API tokens. Both trials retained their attachments.
+
+A separate recursion check split the two targets and requested a criterion for each. The resulting five tasks required 28 role calls in build mode and 33 in research mode. The five additional calls corresponded to one hypothesis for each task. These are observations from local integration checks against the same input. They do not estimate the quality of a model's reasoning or the effect of different prompts.
 
 ## Evaluation limits
 

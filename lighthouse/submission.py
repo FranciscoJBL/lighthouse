@@ -15,12 +15,19 @@ def git(*args):
 
 def check(base):
     branch = git("branch", "--show-current")
-    require(re.fullmatch(r"research/[a-z0-9]+(?:-[a-z0-9]+)*", branch), "Use research/<slug>")
+    require(re.fullmatch(r"(research|build)/[a-z0-9]+(?:-[a-z0-9]+)*", branch), "Use research/<slug> or build/<slug>")
     folder = Path("problems") / branch.partition("/")[2]
     require(not git("status", "--porcelain"), "Commit local changes first")
     changed = git("diff", "--name-only", base + "...HEAD").splitlines()
     require(changed and all(f.startswith(folder.as_posix() + "/") for f in changed),
             "A research PR must contain exactly one study directory")
+    result = json.loads((folder / "results/report.json").read_text(encoding="utf-8"))
+    if result["version"] == 3:
+        require(result["mode"] == branch.partition("/")[0], "Branch must match the run mode")
+        tracked = set(git("ls-files", "--", folder.as_posix()).splitlines())
+        for path in (folder / "results").rglob("*"):
+            require(not path.is_symlink() and (path.is_dir() or path.as_posix() in tracked),
+                    f"Untracked or linked evidence at {path}")
     require((folder / "REPORT.md").read_text(encoding="utf-8") == manuscript(folder),
             "Rebuild REPORT.md from the current analysis and evidence")
     return {"branch": branch, "report": str(folder / "REPORT.md"), "files": len(changed)}

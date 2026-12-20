@@ -6,18 +6,20 @@ import json
 import time
 from pathlib import Path
 
+from .artifacts import Attachments
 from .chat import BadResponse, Chat
 from .config import Exhausted, Scope, config, goal
 from .study import Programs
 from .kernel import Invalid, contract, encode, require
 from .meter import Ledger
-from .proof import Compiler, Verifier, digest
+from .proof import Compiler, Verifier, digest, proof_path
 
 
 class Stop(Exception):
-    def __init__(self, status, reason):
+    def __init__(self, status, reason, *, retry=True):
         super().__init__(reason)
         self.status = status
+        self.retry = retry
 
 
 def meta_target(item, obstacle):
@@ -37,16 +39,54 @@ def payload(node, answer):
             "contract": node["contract"], "answer": answer}
 
 
+def feedback(node):
+    """Give the next proposal a compact account of every earlier outcome on this goal."""
+    last = node["attempts"][-1] if node["attempts"] else {}
+    stage = "dependencies" if node["children"] else "formalization"
+    if not node.get("audits") and not node.get("obstacle"):
+        stage = "hypothesis"
+    return {**{k: node.get(k) for k in ("id", "hypothesis", "test", "status")},
+            "reason": node["reason"][:2000],
+            "stage": last.get("stage", stage),
+            "diagnostics": [a["reason"][:500] for a in node["attempts"] if "reason" in a]}
+
+
+def trial_id(base, mode, number):
+    return f"{base}.H{number}" if mode == "research" else base
+
+
+def normalized(text):
+    return " ".join(text.casefold().split())
+
+
+def propose(node, proposal, prior):
+    statement = text_field(proposal, "hypothesis").strip()
+    test = text_field(proposal, "test").strip()
+    if not statement or not test:
+        raise Stop("failed", "A hypothesis needs a statement and a test")
+    node.update(hypothesis=statement, test=test)
+    if any(normalized(statement) == normalized(n.get("hypothesis", "")) for n in prior):
+        raise Stop("failed", "Repeated hypothesis. Change the proposed explanation or method.")
+
+
+def reconsider(mode, failure, number, scope):
+    return (mode == "research" and failure.retry and failure.status in ("failed", "unverifiable")
+            and number < scope.cap["max_hypotheses"])
+
+
 class Research:
     """Create one instance per run. Providers implement ask(role, model, context)."""
 
     def __init__(self, settings=None, agents=None, output=None, progress=None):
         self.cfg = config({} if settings is None else settings)
+        self.mode = self.cfg["mode"]
+        self.attachments = Attachments()
         self.custom = agents is not None
         require(agents is not None or self.cfg["backend"] == "chat",
                 "Choose a chat configuration or use the study command")
         self.agents = agents if agents is not None else Chat(self.cfg)
         self.study = isinstance(self.agents, Programs)
+        require(not self.study or self.agents.mode == self.mode, "Study mode does not match its programs")
         self.ledger = Ledger(self.cfg)
         self.scope = Scope(self.cfg["limits"])
         self.slots = asyncio.Semaphore(self.cfg["limits"]["max_parallel"])
@@ -73,6 +113,8 @@ class Research:
             agent = f"{role}-{serial}"
             model = self.cfg["roles"][role]
             context = {"goal": node["goal"], "level": node["level"], "remaining": scope.remaining(), **extra}
+            if "hypothesis" in node:
+                context.update(hypothesis=node["hypothesis"], test=node["test"])
             if "contract" in node:
                 context["contract"] = node["contract"]
             remote = isinstance(self.agents, Chat)
@@ -95,7 +137,9 @@ class Research:
             else:
                 reply = await asyncio.to_thread(self.agents.ask, role, model, copy.deepcopy(context))
             require(type(reply) is dict and len(encode(reply)) <= 512000, f"Invalid response from {role}")
-            return copy.deepcopy(reply)
+            reply = copy.deepcopy(reply)
+            self.attachments.capture(node, agent, reply.pop("artifacts", []))
+            return reply
 
     async def review(self, node, scope, phase, **content):
         result = await self.ask(node, scope, "reviewer", phase=phase, **content)
@@ -118,7 +162,7 @@ class Research:
         status = root["status"]
         if status == "verified" and "contract" not in source:
             status = "conditional"
-        result = {"version": 2, "status": status,
+        result = {"version": 3, "mode": self.mode, "status": status,
                   "basis": "input" if "contract" in source else "proposed",
                   "usage": {**{k.removeprefix("max_"): v for k, v in self.scope.used.items()},
                             **self.ledger.summary()},
@@ -133,33 +177,54 @@ class Research:
             result["settings"].update(backend="study", programs=self.agents.fingerprints)
         if self.output:
             from .report import html_report
+            from .tree import write_tree
+            write_tree(result, self.output, self.attachments.files)
             (self.output / "report.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
             (self.output / "report.html").write_text(html_report(result), encoding="utf-8")
         return result
 
     async def solve(self, item, name, level, scope, ancestors):
-        node = {"id": name, "level": level, "goal": item, "children": [], "attempts": [], "audits": [], "meta": None}
-        self.emit(node, "start", item["problem"], level=level)
-        try:
-            signature = encode([item["problem"], item["success"], item["data"], level])
-            if signature in ancestors:
-                raise Stop("unverifiable", "Detected a circular dependency")
-            lineage = (*ancestors, signature)
-            await self.formalize(node, scope, lineage)
-            if self.study:
-                self.emit(node, "plan", "Single pinned study with independent programs")
-            else:
-                await self.divide(node, scope, lineage)
-            await self.prove(node, scope)
-            node.update(status="verified", reason="Certificate passed verification and independent review")
-        except Stop as exc:
-            node.update(status=exc.status, reason=str(exc))
-        except Exhausted as exc:
-            node.update(status="exhausted", reason=str(exc))
-        except Exception as exc:
-            node.update(status="error", reason=f"{type(exc).__name__}: {str(exc)[:500]}")
-        self.emit(node, "finish", node["reason"], status=node["status"])
-        return node
+        prior = []
+        research = self.mode == "research"
+        signature = encode([item["problem"], item["success"], item["data"], level])
+        while True:
+            number = len(prior) + 1
+            node = {"id": trial_id(name, self.mode, number), "level": level, "goal": item,
+                    "children": [], "attempts": [], "audits": [], "meta": None, "artifacts": []}
+            self.emit(node, "start", item["problem"], level=level)
+            retry = False
+            try:
+                if signature in ancestors:
+                    raise Stop("unverifiable", "Detected a circular dependency", retry=False)
+                if research:
+                    try:
+                        proposal = await self.ask(node, scope, "hypothesizer", number=number,
+                                                  failures=[feedback(n) for n in prior])
+                        propose(node, proposal, prior)
+                    except (BadResponse, Invalid) as exc:
+                        raise Stop("failed", f"Invalid proposal. {exc}") from exc
+                    self.emit(node, "hypothesis", node["hypothesis"], test=node["test"], number=number)
+                lineage = (*ancestors, signature)
+                await self.formalize(node, scope, lineage)
+                if self.study:
+                    self.emit(node, "plan", "Single pinned study with independent programs")
+                else:
+                    await self.divide(node, scope, lineage)
+                await self.prove(node, scope)
+                node.update(status="verified", reason="Certificate passed verification and independent review")
+            except Stop as exc:
+                node.update(status=exc.status, reason=str(exc))
+                retry = reconsider(self.mode, exc, number, scope)
+            except Exhausted as exc:
+                node.update(status="exhausted", reason=str(exc))
+            except Exception as exc:
+                node.update(status="error", reason=f"{type(exc).__name__}: {str(exc)[:500]}")
+            self.emit(node, "finish", node["reason"], status=node["status"])
+            if not retry:
+                node["prior"] = prior
+                return node
+            prior.append(node)
+            self.emit(node, "reconsider", "Return to hypothesis generation", reason=node["reason"])
 
     async def challenge(self, node, scope):
         """An allegation only counts after mechanical acceptance and independent rejection."""
@@ -204,7 +269,7 @@ class Research:
             self.emit(node, "contract", "Contract pinned in input")
             defect = await self.challenge(node, scope)
             if defect:
-                raise Stop("unverifiable", "Pinned contract requires correction. " + defect)
+                raise Stop("unverifiable", "Pinned contract requires correction. " + defect, retry=False)
             return
         feedback = None
         for round_id in range(scope.cap["max_retries"] + 1):
@@ -269,7 +334,7 @@ class Research:
         node["children"] = children
         for child, (_, why, _) in zip(children, prepared):
             child["why"] = why
-        for state in ("unverifiable", "error", "exhausted", "failed"):
+        for state in ("error", "exhausted", "unverifiable", "failed"):
             for child in children:
                 if child["status"] == state:
                     raise Stop(state, f"Blocked by {child['id']}: {child['reason']}")
@@ -293,7 +358,7 @@ class Research:
                 node["attempts"].append(attempt)
             else:
                 node["attempts"].append(attempt)
-                attempt.update(sha256=digest(code), file=f"proofs/{node['id']}-{idx}.py")
+                attempt.update(sha256=digest(code), file=proof_path(node["id"], idx))
                 if self.output:
                     (self.output / attempt["file"]).write_bytes(code)
                 self.emit(node, "compile", "Certificate compiled", attempt=idx, sha256=attempt["sha256"])
@@ -307,7 +372,8 @@ class Research:
                                                    explanation=attempt["explanation"], children=children)
                     # Allow the meta-task to repair an insufficient contract.
                     if ok and node["level"] > 0:
-                        target = {"id": node["id"][:-2], "goal": node["goal"]["target"],
+                        target = {"id": node["id"], "goal": node["goal"]["target"],
+                                  "artifacts": node["artifacts"],
                                   "level": node["level"] - 1, "contract": answer,
                                   "audits": node.setdefault("target_audits", [])}
                         defect = await self.challenge(target, scope)

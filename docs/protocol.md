@@ -1,0 +1,46 @@
+# Role and file protocol
+
+The problem format stays the same in both modes. Mode and limits belong to execution settings. A program reads one JSON object from standard input and writes one JSON object to standard output. Use standard error for diagnostics. The reference implementation is [study.py](../lighthouse/study.py).
+
+## Local roles
+
+| File | Receives | Returns |
+| --- | --- | --- |
+| `hypothesizer.py` | `goal`, `data`, one-based `number` and `failures` | Nonempty strings `hypothesis` and `test` describing the proposition and a falsifying observation. Research only. |
+| `adversary.py` | `data` and `contract` | `probes` containing one to three objects with `answer` and `reason`. |
+| `builder.py` | `data`, `contract`, `previous` | `answer` and a concise `explanation`. The first attempt has a null `previous`. |
+| `reviewer.py` | Only `data` and `answer` | Boolean `accept` and a nonempty `reason`. Check by an independent method. |
+
+In research, the adversary and builder also receive the current `hypothesis` and `test`. A failure entry includes the earlier ID, proposition, test, outcome, rejection stage, reason and attempt diagnostics. History is local to one task. A proposal can change the method without changing the original goal or pinned rule. Do not script successive responses or encode expected answers.
+
+A local study runs trusted programs with the operator's permissions. Each invocation has its own Python interpreter. The default local limits are ten role invocations for a build, one additional construction attempt per trial and zero tokens in the built-in HTTP client. A local research run allows 48 invocations by default. Override the shared ceiling with `--max-subagents`. It can stop before reaching its hypothesis limit. Use `run` for recursive planning or rule discovery.
+
+## Model and custom roles
+
+The [chat protocol](../lighthouse/chat.py) adds a director and planner. The director may tighten limits, propose a criterion or report an obstacle. The planner supplies `tasks` with `problem`, `success`, `why`, optional `data` and optional reduced `limits`. Each dependency inherits the mode. Every request gets the goal, formalization level and remaining allowances. The model reviewer receives phase-specific context. Set `distinct_reviewer_model` to require its own model ID.
+
+Python callers can implement `ask(role, model, context)` and use `Research(settings, agents=provider, output=path)`. The default for custom accounting is unknown. Declare `offline = True` only for strictly local computation. An adapter must enforce its own provider limits. See [the engine](../lighthouse/engine.py) for the call boundary.
+
+## Attaching files
+
+Any role can include an optional `artifacts` array. An entry must contain a portable `name` and exactly one of `text` (UTF-8) or `base64` (binary). No filesystem paths or executable actions are accepted. Filenames can use ASCII letters, digits, periods, hyphens and underscores, starting with a letter or digit. They are at most 120 characters. Names are unique without regard to case inside one response. Separate role calls have separate directories.
+
+The limits are 16 files per reply, 256 KiB per decoded file, 16 MiB per run and 512,000 characters for a complete canonical JSON response. Model output and token ceilings can impose smaller limits. A script or binary file is stored as supplied. Its presence never makes the file trusted or extends what the certificate checks.
+
+## Evidence layout
+
+Paths below are relative to `problems/<slug>/results/`. Each task can recursively contain any of the three child directories.
+
+| Path | Purpose |
+| --- | --- |
+| `report.json`, `events.jsonl`, `report.html` | Run record, chronological events and offline log. |
+| `proofs/` | Compiled certificates with distinct task and attempt identifiers. |
+| `tasks/REPORT.md` | Central problem, criterion, outcome and links to child reports. |
+| `tasks/artifacts/<role-call>/` | Files created by a particular role invocation. |
+| `tasks/subcases/<n>/` | A dependent task with its own report, files and descendants. |
+| `tasks/formalization/` | The task of finding a verifiable criterion. |
+| `tasks/prior/<n>/` | Earlier hypothesis and its entire subtree, including unsuccessful attempts. |
+
+The final trial occupies the task directory. Only earlier trials use `prior/`. Each report lists attachment hashes and certificate links. Replay checks report consistency and the complete file inventory, and re-evaluates the selected certificate path. Earlier rejected hypotheses remain available for inspection. These records do not authenticate a publisher. Read them in a trusted revision.
+
+The `paper` command adds this hierarchy to the manuscript. The `pr` command emits a review description with links pinned to the exact submission revision. Neither command pushes changes or merges a PR.
