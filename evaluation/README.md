@@ -6,6 +6,8 @@ The most useful observation is the interaction. With both child certificates and
 
 [Every outcome and paired comparison](RESULTS.md) · [Solver policies](metro.py) · [Measurement](worker.py) · [Analysis](analysis.py)
 
+This benchmark compares historical revisions. Its optional Build panel runs only in the pinned versions. Current Lighthouse starts every new investigation at step 0.
+
 ## Reproduce the run
 
 Use a trusted checkout and Python 3.11 or newer. The runner extracts the exact Git trees listed in [run.py](run.py) into a temporary directory, then starts a separate interpreter for each version. Review the pinned code and the original study programs before running them. Local program execution is unsandboxed. No model, network provider or API key is used by the benchmark.

@@ -1,6 +1,6 @@
 # What a research certificate can establish
 
-Lighthouse technical report · Version 0.7.0 · December 2026
+Lighthouse technical report · Version 0.8.0 · December 2026
 
 ## Abstract
 
@@ -12,25 +12,25 @@ Prefer general rules from which useful behavior can emerge. Before requiring a n
 
 ## The unit of work
 
-Lighthouse takes a problem, a success criterion and optional data. A build begins by making the outcome checkable. Research adds an earlier decision about what to test. For example, a hypothesis about the performance of a greedy station-selection rule can fail even when a different algorithm can solve the original coverage problem.
+Lighthouse takes a question, a success criterion and optional data. The same rule governs the root, each dependency and each attempt to discover a criterion. Start at step 0 with a hypothesis and an observation that could disprove it. Keep the question fixed while the approach changes.
 
-| Stage | Build | Research |
-| --- | --- | --- |
-| Entry | Start with the goal. | Propose a falsifiable hypothesis and a test. |
-| Formalization | Derive a criterion or honor the supplied one. | Consider the hypothesis while preserving the full goal and any fixed criterion. |
-| Dependency | Each child begins at formalization. | Each child begins with its own hypothesis, including a child tasked with formalization itself. |
-| Repair | Return a diagnostic to the builder. | Repair under the current rule first. After local attempts fail, pass the trial history to the hypothesis agent. |
-| Exit | Report a result or a stopping condition. | Preserve earlier trials and report a result or a stopping condition. |
+| Stage | Decision |
+| --- | --- |
+| 0 · Hypothesis | What do we predict, how could it fail and what did earlier trials teach us? |
+| 1 · Formalization | Can a check express the original goal? Preserve any supplied criterion. |
+| 2 · Decomposition | Which dependencies are necessary and affordable? Each starts at step 0. |
+| 3 · Verification | Does the candidate pass the executable criterion and independent review? Repair it under the same rule if possible. |
+| 4 · Reporting | Record the answer, prediction outcome and limitations separately. For a retryable failure, return to step 0 within the remaining budget. |
 
 The hypothesis agent receives the earlier propositions, proposed tests, statuses, failure stages, reasons and attempt diagnostics for the same task. Case and whitespace differences cannot turn an identical proposal into a fresh trial. Detecting paraphrases still depends on the agent and reviewer. The default cap is three proposals per task, including the first. The director can tighten a local cap. Descendants cannot increase an inherited allowance.
 
-A failure to build a candidate says something about a particular method and budget. It does not generally disprove a hypothesis. The portable certificate continues to check the encoded answer. A claim about the hypothesis itself requires a criterion that encodes that claim. The record therefore separates hypothesis history from the final verification decision.
+Failure to find a candidate says something about a particular method and budget. It does not generally disprove a hypothesis. The portable certificate continues to check the encoded answer. A claim about the hypothesis itself requires a criterion that encodes that claim. The record therefore separates hypothesis history from the final verification decision.
 
 ## Two execution paths
 
 **Open investigation.** A director proposes a boolean predicate for the requested outcome. If the translation fails, a bounded meta-task seeks an executable contract. It uses positive and negative cases chosen before candidate construction. An exception cannot count as a successful negative classification. A planner may create dependent subproblems. Siblings can run concurrently, but every dependency must succeed and the parent must still satisfy its own rule.
 
-**Pinned computational study.** An investigator defines the question, source snapshot and predicate before running separate programs. Research mode also uses a hypothesis program. The adversary challenges the rule, the builder computes a witness and the reviewer checks it by another method. This route skips model-driven planning and discovery. It is appropriate for a bounded empirical question whose criterion can already be stated precisely. The program path records executable fingerprints and runs with an HTTP token allowance of zero.
+**Pinned computational study.** An investigator defines the question, source snapshot and predicate before running separate programs. A hypothesis program proposes the prediction before the answer is computed. The adversary challenges the rule, the builder computes a witness and the reviewer checks it by another method. This route skips model-driven planning and discovery. It is appropriate for a bounded empirical question whose criterion can already be stated precisely. The program path records executable fingerprints and runs with an HTTP token allowance of zero.
 
 ## The acceptance boundary
 
@@ -92,9 +92,13 @@ We exercised the orchestration logic on the [Santiago Metro coverage problem](ht
 
 The program used the failed size condition to select a different method. A dynamic program retained the shortest selection for each vector of capped line counts. It found four stations for single coverage and seven for double coverage. A separate program enumerated all 131,072 subsets of the 17 candidate stations. This run used eight local role calls and no model API tokens. Both trials retained their attachments.
 
-A separate recursion check split the two targets and requested a criterion for each. The resulting five tasks required 28 role calls in build mode and 33 in research mode. The five additional calls corresponded to one hypothesis for each task. These are observations from local integration checks against the same input. They do not estimate the quality of a model's reasoning or the effect of different prompts.
+A separate recursion check split the two targets and requested a criterion for each. The resulting five tasks required 33 role calls, including one hypothesis per task. These are observations from local integration checks against the same input. They do not estimate the quality of a model's reasoning or the effect of different prompts.
 
 In a repeat with the live viewer, one public literature search returned six records. The local hypothesis program requested the search and resumed once. It made no claim of prior consensus. The run produced 34 role invocations and 126 communication records across five tasks and five hypotheses. The records comprised 34 requests, 34 replies, 51 transfers of structured data, five delivered notes, one query and one set of results. All five certificates replayed. The tree exported from the browser matched the final JSON written by the engine. These measurements test the communication protocol. They do not measure the ability of a model to assess the literature.
+
+## Reading older studies
+
+Version 0.8 accepts new investigations through the hypothesis protocol only. Earlier certificates retain their original scope. Replaying an archive never adds a prediction to the historical record. For a fresh run on one of the three published inputs, [bundled hypothesis programs](../lighthouse/examples) select a prediction from the data. In the clock study, hours that occur exactly once every day in Santiago need not do so across every zone. The national classification passed verification and the narrower prediction failed its test. These are retrospective examples.
 
 ## Evaluation limits
 

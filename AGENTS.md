@@ -9,13 +9,13 @@ Describe the behavior you want to observe. Check whether the existing rules alre
 ## Choose the unit of work
 
 - Start a framework change on a separate feature or fix branch. Test it with `python -m unittest discover -s tests -v`. Keep research data out of that PR.
-- Start one question on `research/<slug>` or one construction on `build/<slug>` from current main. Keep all changes under `problems/<slug>/`. Never combine unrelated questions or rewrite a contributor's history.
+- Start one question on `research/<slug>` from current main. Keep all changes under `problems/<slug>/`. Never combine unrelated questions or rewrite a contributor's history.
 - State the problem, success criterion, evidence source, costs and exclusions. Use real inputs. Never fabricate responses, script an expected outcome, hide negative evidence or weaken a rule to obtain a pass.
 
 ## Work within the delegated role
 
-- In research, propose a testable hypothesis at every task boundary, including formalization. Read the previous hypotheses, rejection stages and diagnostics first. Preserve the question and explain how the next test addresses the failure.
-- In build, start with the success criterion. Do not add a hypothesis loop. Keep construction, verification and review separate in either mode. A human or agent that constructed a result must not be its sole reviewer.
+- Start at step 0. Propose a testable hypothesis at every task boundary, including formalization. Read the previous hypotheses, rejection stages and diagnostics first. Preserve the question and explain how the next test addresses the failure.
+- Keep candidate generation, verification and review separate. A human or agent that constructed a result must not be its sole reviewer.
 - A coding assistant may author programs, inspect evidence or draft prose. Disclose what you did. A single chat playing multiple roles is insufficient evidence of independent review.
 - Respect model allowlists and shared budgets. Do not start a paid run or expose source data to an external model without authorization. Never publish credentials, raw private conversations or confidential inputs.
 - Keep `.lighthouse/` local. Inspect `tree.json` before sharing. With search enabled, send only public queries, cite retrieved records and follow the [evidence policy](docs/observability.md). A prior solution requires separate review. Never infer consensus from a model's confidence.

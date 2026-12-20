@@ -6,7 +6,7 @@ One run has one allowance. The director, hypothesis proposals, builders, repair 
 
 Install the provider's official CLI and sign in there with your own plan. Keep provider extra usage disabled if you need to avoid overage charges. Review the data before sending it to a model. Run `lighthouse` for a local example that needs neither account.
 
-Run `lighthouse run` to enter the problem, success criterion, provider and plan allowance interactively. The default mode is build. Select `--mode research` for hypothesis generation. Blank answers cancel. Non-interactive sessions must supply missing values up front. To check admission without using a subscription, run the following.
+Run `lighthouse run` to enter the problem, success criterion, provider and plan allowance interactively. The first role call proposes a hypothesis and counts toward the shared budget. Blank answers cancel. Non-interactive sessions must supply missing values up front. To check admission without using a subscription, run the following.
 
 ```sh
 lighthouse run --goal "Find a minimum cover" --success "Prove minimality" --provider codex --plan-percent 0

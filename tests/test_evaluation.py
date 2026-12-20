@@ -38,7 +38,7 @@ class EvaluationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for policy, mask in (("direct", "B"), ("leaf", "BD")):
                 agent = Metro(Programs(DIRECTORY), SOURCE, mask, policy)
-                cfg = {"mode": "research", "limits": {"max_tokens": 0, "max_subagents": 18,
+                cfg = {"limits": {"max_tokens": 0, "max_subagents": 18,
                        "max_retries": 1, "max_hypotheses": 1}}
                 path = Path(tmp) / policy
                 result = asyncio.run(Research(cfg, agents=agent, output=path).run(SOURCE))
@@ -53,3 +53,17 @@ class EvaluationTests(unittest.TestCase):
                 self.assertGreater(sizes[1], optimum[1])
                 if policy == "leaf":
                     self.assertEqual(len(result["root"]["attempts"]), 2)
+
+    def test_every_real_subproblem_starts_with_a_hypothesis(self):
+        agent = Metro(Programs(DIRECTORY), SOURCE, "BDE", "matrix")
+        cfg = {"limits": {"max_tokens": 0, "max_hypotheses": 1, "max_retries": 1}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "split"
+            result = asyncio.run(Research(cfg, agents=agent, output=path).run(SOURCE))
+            self.assertEqual(replay(SOURCE, path)["status"], "verified")
+            self.assertEqual(result["root"]["claims"]["hypothesis"], "test_failed")
+            first = {}
+            for e in result["events"]:
+                if e["phase"] == "agent":
+                    first.setdefault(e["node"], e["role"])
+            self.assertEqual(first, {k: "hypothesizer" for k in ("R.H1", "R.H1.1.H1", "R.H1.2.H1")})

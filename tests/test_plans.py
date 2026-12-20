@@ -134,7 +134,7 @@ class Windows(unittest.TestCase):
         for model in PLAN["models"]:
             for limit in ({"plan_budget": {"percent": 0}}, {"limits": {"max_tokens": 0}},
                           {"limits": {"max_subagents": 0}}):
-                engine = Research({**PLAN, **limit, "roles": {"adversary": model}})
+                engine = Research({**PLAN, **limit, "roles": {"hypothesizer": model}})
                 result = asyncio.run(engine.run(json.loads((resource("census") / "problem.json").read_text())))
                 self.assertEqual(result["status"], "exhausted")
                 self.assertEqual(result["usage"]["plan_calls"], 0)
@@ -161,9 +161,29 @@ class FirstRun(unittest.TestCase):
                                   check=True, cwd=ROOT, capture_output=True)
             result = json.loads(proc.stdout)
             self.assertTrue(result["replayed"])
+            self.assertTrue(result["hypothesis"])
+            self.assertEqual(result["claims"]["hypothesis"], "test_passed")
             self.assertEqual(result["usage"]["total_tokens"], 0)
             self.assertEqual(json.loads((run / "problem.json").read_text()),
                              json.loads((resource("census") / "problem.json").read_text()))
+
+    def test_retired_mode_cannot_start_a_run(self):
+        with TemporaryDirectory() as folder:
+            output = Path(folder) / "output"
+            config_file = Path(folder) / "config.json"
+            config_file.write_text(json.dumps({**PLAN, "mode": "build", "plan_budget": {"percent": 0}}))
+            study = resource("census")
+            for args, message in [
+                (["study", study, "--mode", "build"], b"invalid choice"),
+                (["run", study / "problem.json", "--mode", "build"], b"invalid choice"),
+                (["run", study / "problem.json", "--mode", "research", "--config", config_file],
+                 b"Only research runs are supported"),
+            ]:
+                proc = subprocess.run([sys.executable, "-m", "lighthouse", *args, "--out", output],
+                                      input=b"", cwd=ROOT, capture_output=True)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn(message, proc.stderr)
+                self.assertFalse(output.exists())
 
     def test_noninteractive_budget_is_required(self):
         for provider in ("claude", "codex"):

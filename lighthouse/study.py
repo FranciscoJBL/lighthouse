@@ -5,29 +5,32 @@ from pathlib import Path
 import subprocess
 import sys
 
+from .examples import hypothesis_program
 from .kernel import encode, require
 from .proof import digest
 
 
+WITNESS_ROLES = ("adversary", "builder", "reviewer")
+
+
 class Programs:
     offline = True
-    roles = ("adversary", "builder", "reviewer")
+    roles = ("hypothesizer", *WITNESS_ROLES)
 
-    def __init__(self, directory, mode="build"):
-        self.mode = mode
-        if mode == "research":
-            self.roles = ("hypothesizer", *self.roles)
+    def __init__(self, directory, mode="research"):
+        require(mode == "research", "Only research studies are supported")
         self.directory = Path(directory).resolve(strict=True)
-        self.scripts = {r: self.directory / (r + ".py") for r in self.roles}
+        self.scripts = {r: self.directory / (r + ".py") for r in WITNESS_ROLES}
+        self.scripts["hypothesizer"] = hypothesis_program(self.directory)
         self.fingerprints = {r: digest(p.read_bytes()) for r, p in self.scripts.items()}
         require(len(set(self.fingerprints.values())) == len(self.roles),
-                "Supply different programs for construction, review and challenge")
+                "Supply different programs for hypothesis, challenge, construction and review")
 
     def settings(self):
-        return {"mode": self.mode, "backend": "custom", "models": [p.name for p in self.scripts.values()] + ["unused"],
+        return {"backend": "custom", "models": [p.name for p in self.scripts.values()] + ["unused"],
                 "roles": {**{r: p.name for r, p in self.scripts.items()},
                           "director": "unused", "planner": "unused"},
-                "limits": {"max_tokens": 0, "max_subagents": 48 if self.mode == "research" else 10, "max_retries": 1,
+                "limits": {"max_tokens": 0, "max_subagents": 48, "max_retries": 1,
                            "max_meta_depth": 0, "max_depth": 0, "max_subdivisions": 0}}
 
     @staticmethod

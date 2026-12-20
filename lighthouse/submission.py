@@ -15,22 +15,22 @@ def git(*args):
 
 def check(base):
     branch = git("branch", "--show-current")
-    require(re.fullmatch(r"(research|build)/[a-z0-9]+(?:-[a-z0-9]+)*", branch), "Use research/<slug> or build/<slug>")
+    require(re.fullmatch(r"research/[a-z0-9]+(?:-[a-z0-9]+)*", branch), "Use research/<slug>")
     folder = Path("problems") / branch.partition("/")[2]
     require(not git("status", "--porcelain"), "Commit local changes first")
     changed = git("diff", "--name-only", base + "...HEAD").splitlines()
     require(changed and all(f.startswith(folder.as_posix() + "/") for f in changed),
             "A research PR must contain exactly one study directory")
     result = json.loads((folder / "results/report.json").read_text(encoding="utf-8"))
-    if result["version"] in (3, 4):
-        require(result["mode"] == branch.partition("/")[0], "Branch must match the run mode")
-        tracked = set(git("ls-files", "--", folder.as_posix()).splitlines())
-        require(not any(".lighthouse" in Path(f).parts for f in tracked), "Private trace must stay local")
-        for path in (folder / "results").rglob("*"):
-            if ".lighthouse" in path.parts:
-                continue
-            require(not path.is_symlink() and (path.is_dir() or path.as_posix() in tracked),
-                    f"Untracked or linked evidence at {path}")
+    require(result["version"] in (3, 4) and result.get("mode") == "research",
+            "New submissions require a research run with a hypothesis history")
+    tracked = set(git("ls-files", "--", folder.as_posix()).splitlines())
+    require(not any(".lighthouse" in Path(f).parts for f in tracked), "Private trace must stay local")
+    for path in (folder / "results").rglob("*"):
+        if ".lighthouse" in path.parts:
+            continue
+        require(not path.is_symlink() and (path.is_dir() or path.as_posix() in tracked),
+                f"Untracked or linked evidence at {path}")
     require((folder / "REPORT.md").read_text(encoding="utf-8") == manuscript(folder),
             "Rebuild REPORT.md from the current analysis and evidence")
     return {"branch": branch, "report": str(folder / "REPORT.md"), "files": len(changed)}

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 import time
 
+from . import __version__
 from .config import Exhausted
 from .kernel import require
 
@@ -77,7 +78,7 @@ async def codex_read():
                     return reply["result"]
 
         try:
-            await exchange(1, "initialize", {"clientInfo": {"name": "lighthouse", "version": "0.7.0"}})
+            await exchange(1, "initialize", {"clientInfo": {"name": "lighthouse", "version": __version__}})
             await exchange(None, "initialized", {})
             return codex_windows(await exchange(2, "account/rateLimits/read", {}))
         finally:

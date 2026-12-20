@@ -9,11 +9,16 @@ from .tree import check_tree, inline, outcome_text, task_index
 from .kernel import encode, require
 from .proof import digest
 from .replay import replay
-from .study import Programs
+from .study import Programs, WITNESS_ROLES
 
 
 def read(path):
     return path.read_text(encoding="utf-8")
+
+
+def legacy_fingerprints(directory):
+    """Check historical program bytes without instantiating a runnable provider."""
+    return {role: digest((directory / f"{role}.py").read_bytes()) for role in WITNESS_ROLES}
 
 
 def manuscript(directory):
@@ -29,8 +34,7 @@ def manuscript(directory):
     # Preserve byte-for-byte manuscript support for v0.3 submissions.
     receipt = replay(data, src)
     require(receipt["status"] == "verified", "An editorial submission needs a pinned criterion")
-    programs = Programs(directory)
-    require(programs.fingerprints == result["settings"].get("programs"), "Study programs differ from the recorded run")
+    require(legacy_fingerprints(directory) == result["settings"].get("programs"), "Study programs differ from the recorded run")
     root = result["root"]
     require(root["audits"] and root["audits"][-1]["probes"], "Missing concrete challenges")
     probes = root["audits"][-1]["probes"]
@@ -144,17 +148,25 @@ def record(directory, data, result, notes):
         lines.extend(["", "Replay checks the accepted path and the task inventory. Inspect earlier trials separately.",
                       "", "```sh", f"python -m lighthouse replay {path}/problem.json {path}/results", "```"])
     if settings["backend"] == "study":
-        programs = Programs(directory, mode)
-        require(programs.fingerprints == settings.get("programs"), "Study programs changed")
         require(usage["api_calls"] == 0 and usage["total_tokens"] == 0, "Unexpected program accounting")
+        if mode != "research":
+            require(legacy_fingerprints(directory) == settings.get("programs"), "Study programs changed")
+            lines.extend(["", "Archived run. Use the original revision to repeat the historical protocol."])
+            return "\n".join(lines) + "\n"
+        programs = Programs(directory)
+        require(programs.fingerprints == settings.get("programs"), "Study programs changed")
         web_flag = ""
         if "web" in settings:
             web_flag = '--web-config "$WEB_CONFIG" '
             lines.extend(["", "Set WEB_CONFIG to a reviewed copy of the web policy under settings.web in the "
                           "run record. New searches may incur separate charges and return different records."])
-        lines.extend(["", " · ".join(f"[{k.capitalize()}]({k}.py)" for k in programs.roles), "",
+        def source(role):
+            script = programs.scripts[role]
+            link = script.name if script.parent == programs.directory else f"../../lighthouse/examples/{script.name}"
+            return f"[{role.capitalize()}]({link})"
+        lines.extend(["", " · ".join(map(source, programs.roles)), "",
                       "Inspect the programs and dependencies before recomputing in a new directory.", "",
-                      "```sh", f"python -m lighthouse study {path} --mode {mode} {web_flag}"
+                      "```sh", f"python -m lighthouse study {path} {web_flag}"
                       f'--max-hypotheses {settings["limits"]["max_hypotheses"]} '
                       f'--max-subagents {settings["limits"]["max_subagents"]} --out runs/{directory.name}', "```"])
     else:
@@ -172,7 +184,8 @@ def pull_request(directory, repo, revision):
     body = manuscript(directory)
     require(read(directory / "REPORT.md") == body, "Regenerate REPORT.md before requesting review")
     result = json.loads(read(directory / "results/report.json"))
-    require(result["version"] in (3, 4), "Recompute legacy runs before requesting a task tree")
+    require(result["version"] in (3, 4) and result.get("mode") == "research",
+            "A new proposal needs a research run with a hypothesis history")
     prefix = f"https://github.com/{repo}/blob/{revision}/problems/{directory.name}/"
     def section(name):
         return body.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0].strip()

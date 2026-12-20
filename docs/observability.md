@@ -11,14 +11,14 @@ python -m lighthouse watch runs/current
 Open the private loopback URL that is printed. Inspect the local programs in the included census study. In another terminal, start a run with a fresh destination.
 
 ```sh
-python -m lighthouse study problems/census-coverage --mode build --out runs/current
+python -m lighthouse study problems/census-coverage --out runs/current
 ```
 
-For model-driven work use `python -m lighthouse run problem.json --config provider.json --mode research --out runs/current`. Both paths record a monitor automatically. The local server sends ordered updates with Server-Sent Events and supports reconnection. It exposes the monitor and its stream only. Stop it with Ctrl+C. A second run needs a different destination.
+For model-driven work use `python -m lighthouse run problem.json --config provider.json --out runs/current`. Both paths record a monitor automatically. The local server sends ordered updates with Server-Sent Events and supports reconnection. It exposes the monitor and its stream only. Stop it with Ctrl+C. A second run needs a different destination.
 
 After completion open `runs/current/.lighthouse/monitor.html` directly. The file has no network dependencies. Use the time slider, playback speed and Latest to inspect an earlier decision or return to the latest event. Short transitions are stretched during playback so that a fast local computation is legible. Timestamps and the elapsed counter retain the measured time. Switch to List to read a deep tree or a small screen. Drag the map to pan, and use the zoom controls to inspect branches.
 
-Use `--mode research` with a study that also provides `hypothesizer.py`. To exercise archive reuse, add `--reuse problems/census-coverage/results` to the build command.
+To exercise archive reuse, add `--reuse problems/census-coverage/results` to the study command. The new trial starts with its own hypothesis even when the answer can be reused.
 
 ## What the reader sees
 

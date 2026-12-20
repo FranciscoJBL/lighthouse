@@ -56,8 +56,8 @@ def feedback(node):
             "diagnostics": [a["reason"][:500] for a in node["attempts"] if "reason" in a]}
 
 
-def trial_id(base, mode, number):
-    return f"{base}.H{number}" if mode == "research" else base
+def trial_id(base, number):
+    return f"{base}.H{number}"
 
 
 def normalized(text):
@@ -75,8 +75,8 @@ def propose(node, proposal, prior):
         raise Stop("failed", "Repeated hypothesis. Change the proposed explanation or method.")
 
 
-def reconsider(mode, failure, number, scope):
-    return (mode == "research" and failure.retry and failure.status in ("failed", "unverifiable")
+def reconsider(failure, number, scope):
+    return (failure.retry and failure.status in ("failed", "unverifiable")
             and number < scope.cap["max_hypotheses"])
 
 
@@ -86,7 +86,6 @@ class Research:
     def __init__(self, settings=None, agents=None, output=None, progress=None, *,
                  reuse=(), regressions=(), dispute=()):
         self.cfg = config({} if settings is None else settings)
-        self.mode = self.cfg["mode"]
         self.web = Discovery(self.cfg.get("web", {}))
         self.attachments = Attachments()
         self.custom = agents is not None
@@ -98,7 +97,6 @@ class Research:
                     "Choose a provider or use the study command")
             self.agents = agents if agents is not None else Chat(self.cfg)
         self.study = isinstance(self.agents, Programs)
-        require(not self.study or self.agents.mode == self.mode, "Study mode does not match its programs")
         self.ledger = Ledger(self.cfg)
         self.knowledge = Knowledge()
         self.knowledge.load(reuse, regressions, dispute)
@@ -108,7 +106,7 @@ class Research:
         self.slots = asyncio.Semaphore(self.cfg["limits"]["max_parallel"])
         self.progress, self.output = progress, Path(output) if output else None
         self.events = []
-        self.monitor = Monitor(self.output, self.mode, self.cfg.get("trace", "full"))
+        self.monitor = Monitor(self.output, "research", self.cfg.get("trace", "full"))
         self.compiler, self.verifier = Compiler(), Verifier()
         self.started = None
 
@@ -163,7 +161,7 @@ class Research:
         return reply
 
     def capacity(self, scope, node, meta=False, planning=False):
-        # Even a successful leaf needs direction, challenge, contract review,
+        # Even a successful leaf needs a hypothesis, direction, challenge, contract review,
         # planning, construction and proof review. A meta-task also audits its result.
         closing = ["builder", "reviewer"]
         if node["level"]:
@@ -171,7 +169,7 @@ class Research:
         if meta:
             closing.append("planner")
         finish = len(closing)
-        minimum = 6 + int(self.mode == "research") + 2 * int(meta)
+        minimum = 7 + 2 * int(meta)
         remaining = scope.remaining()
         left = remaining["max_subagents"] - int(planning)
         affordable = max(0, (left - finish) // minimum)
@@ -287,7 +285,7 @@ class Research:
         status = root["status"]
         if status == "verified" and "contract" not in source:
             status = "conditional"
-        result = {"version": 4, "mode": self.mode, "status": status,
+        result = {"version": 4, "mode": "research", "status": status,
                   "imports": self.knowledge.imports,
                   "regressions": self.knowledge.export(),
                   "basis": "input" if "contract" in source else "proposed",
@@ -321,26 +319,24 @@ class Research:
 
     async def solve(self, item, name, level, scope, ancestors, parent=None, why=None):
         prior = []
-        research = self.mode == "research"
         signature = encode([item["problem"], item["success"], item["data"], level])
         while True:
             number = len(prior) + 1
-            node = {"id": trial_id(name, self.mode, number), "level": level, "goal": item,
+            node = {"id": trial_id(name, number), "level": level, "goal": item,
                     "children": [], "attempts": [], "audits": [], "meta": None, "artifacts": []}
             self.emit(node, "start", item["problem"], level=level, task=name, parent=parent, trial=number, why=why)
             retry = False
             try:
                 if signature in ancestors:
                     raise Stop("unverifiable", "Detected a circular dependency", retry=False)
-                if research:
-                    try:
-                        extra = self.next_strategy(node, name) if prior else {}
-                        proposal = await self.ask(node, scope, "hypothesizer", number=number,
-                                                  failures=[feedback(n) for n in prior], **extra)
-                        propose(node, proposal, prior)
-                    except (BadResponse, Invalid) as exc:
-                        raise Stop("failed", f"Invalid proposal. {exc}") from exc
-                    self.emit(node, "hypothesis", node["hypothesis"], test=node["test"], number=number)
+                try:
+                    extra = self.next_strategy(node, name) if prior else {}
+                    proposal = await self.ask(node, scope, "hypothesizer", number=number,
+                                              failures=[feedback(n) for n in prior], **extra)
+                    propose(node, proposal, prior)
+                except (BadResponse, Invalid) as exc:
+                    raise Stop("failed", f"Invalid proposal. {exc}") from exc
+                self.emit(node, "hypothesis", node["hypothesis"], test=node["test"], number=number)
                 lineage = (*ancestors, signature)
                 await self.formalize(node, scope, lineage)
                 # Only siblings wait on each other. Ancestors cannot block a descendant.
@@ -358,7 +354,7 @@ class Research:
                     self.knowledge.remember(node)
             except Stop as exc:
                 node.update(status=exc.status, reason=str(exc))
-                retry = reconsider(self.mode, exc, number, scope)
+                retry = reconsider(exc, number, scope)
             except Exhausted as exc:
                 node.update(status="exhausted", reason=str(exc))
             except Exception as exc:

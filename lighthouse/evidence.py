@@ -7,6 +7,7 @@ import re
 import urllib.parse
 import urllib.request
 
+from . import __version__
 from .chat import NoRedirect
 from .kernel import require
 
@@ -76,7 +77,7 @@ class Discovery:
         return self.used
 
     def fetch(self, query, number):
-        headers = {"Accept": "application/json", "User-Agent": "Lighthouse-Research/0.6"}
+        headers = {"Accept": "application/json", "User-Agent": f"Lighthouse-Research/{__version__}"}
         if self.provider == "crossref":
             base = "https://api.crossref.org/works"
             args = {"query.bibliographic": query, "rows": 6}

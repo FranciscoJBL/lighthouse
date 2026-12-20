@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from .artifacts import MAX_FILE, MAX_RUN, relative
-from .config import MODES, Limits
+from .config import Limits
 from .coordination import check_link, claims
 from .engine import normalized, trial_id
 from .kernel import encode, require
@@ -146,7 +146,8 @@ def write_tree(result, directory, files):
 
 def validate_history(result):
     mode = result["mode"]
-    require(mode in MODES, "Invalid run mode")
+    # Older archives used plain task IDs and had no hypothesis step.
+    require(mode in ("research", "build"), "Invalid archived run mode")
     cap = Limits.parse(result["settings"]["limits"]).max_hypotheses
 
     def walk(node, base, level):
@@ -155,7 +156,7 @@ def validate_history(result):
         require(mode == "research" or not prior, "Build mode cannot change hypotheses")
         seen = set()
         for number, trial in enumerate([*prior, node], 1):
-            name = trial_id(base, mode, number)
+            name = base if mode == "build" else trial_id(base, number)
             require(trial["id"] == name and trial["level"] == level, "Inconsistent trial identity")
             if trial is not node:
                 require("prior" not in trial and trial["goal"] == node["goal"]

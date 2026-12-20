@@ -7,7 +7,6 @@ import re
 from .kernel import bounded, encode, require
 
 
-MODES = ("build", "research")
 ROLES = ("hypothesizer", "director", "planner", "builder", "adversary", "reviewer")
 
 
@@ -50,8 +49,8 @@ def config(raw):
     require(type(raw) is dict and set(raw) <= {"web", "trace", "mode", "backend", "models", "roles", "limits",
             "distinct_reviewer_model", "plan_budget", "endpoint", "key_env", "prices"}, "Invalid configuration")
     require(raw.get("trace", "full") in ("full", "metadata"), "Unknown trace level")
-    mode = raw.get("mode", "build")
-    require(mode in MODES, "Choose build or research mode")
+    require(raw.get("mode", "research") == "research",
+            "Only research runs are supported. Remove the old mode setting.")
     backend = raw.get("backend", "custom")
     require(backend in ("custom", "chat", "plan"), "Unsupported backend")
     models = raw.get("models", ["local"] if backend == "custom" else [])
@@ -64,8 +63,7 @@ def config(raw):
     distinct = raw.get("distinct_reviewer_model", False)
     require(type(distinct) is bool, "distinct_reviewer_model must be boolean")
     if distinct:
-        other_models = {m for k, m in roles.items() if k != "reviewer"
-                        and (k != "hypothesizer" or mode == "research")}
+        other_models = {m for k, m in roles.items() if k != "reviewer"}
         require(backend != "custom" and roles["reviewer"] not in other_models,
                 "Reviewer requires a distinct model")
     prices = raw.get("prices", {})
@@ -98,7 +96,7 @@ def config(raw):
     else:
         require("plan_budget" not in raw, "Plan budgets require the plan backend")
     limits = Limits.parse(supplied)
-    return {**raw, "mode": mode, "prices": prices, "backend": backend, "roles": roles, "models": models,
+    return {**raw, "mode": "research", "prices": prices, "backend": backend, "roles": roles, "models": models,
             "limits": asdict(limits), "distinct_reviewer_model": distinct}
 
 
