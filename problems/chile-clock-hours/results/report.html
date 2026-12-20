@@ -1,0 +1,763 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Lighthouse · Verification log</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#162f34;font:16px/1.55 system-ui,sans-serif}
+main{max-width:960px;padding:32px 25px 75px;margin:auto}header,footer,.metrics{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
+header,footer{border-bottom:1px solid #b9c9c6;padding:0 0 18px;align-items:center}
+header strong{font:800 24px system-ui;letter-spacing:.14em}small,footer,.hash,.label{font:12px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+h1{font:normal clamp(31px,5vw,52px)/1.1 Georgia,serif;margin-bottom:12px;letter-spacing:-.025em}
+h2{font:normal 28px Georgia,serif;margin:34px 0 15px}p{margin:10px 0 15px}p,summary,td,pre,small{overflow-wrap:anywhere}
+.badge{display:inline-block;font:650 12px system-ui;padding:4px 10px;border-radius:20px;vertical-align:middle}
+.ok{background:#d7efe2;color:#15553d}.warn{background:#ffedbb;color:#795419}.bad{background:#fce3d7;color:#8a3212}
+.metrics{margin:24px 0;display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid #b9c9c6;padding:16px 0}
+.metrics span{display:block;font-size:12px;color:#456164}.metrics strong{font:normal 31px Georgia,serif}
+.result{background:#103f44;color:#f2faf8;border-radius:14px;padding:24px 27px}
+.result pre{background:#1c5054;color:white;font-size:15px}.result .label{color:#afe7d1}
+details{border:1px solid #ccd8d4;background:#fff;border-radius:9px;margin:10px 0}
+summary{padding:14px 16px;cursor:pointer;font-size:15px}summary b{font:600 14px monospace;color:#14756a;margin-right:4px}
+summary .badge{margin:0 5px}.in{padding:0 16px 6px}.note{border-left:3px solid #d6a639;padding:5px 15px}
+pre{background:#eff3f2;color:#133739;font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap;padding:16px;border-radius:7px}
+table{width:100%;border-collapse:collapse;font-size:13px}td{text-align:left;border-bottom:1px solid #dbe5e2;padding:7px 4px;vertical-align:top}
+td:first-child,td:nth-child(2){font:12px/1.5 monospace;color:#376863}footer{margin-top:35px;border:0}
+@media(max-width:540px){main{padding:20px 14px}.in{padding:0 8px 6px}summary{padding:12px 9px}.result{padding:16px}.metrics{gap:8px}.metrics strong{font-size:21px;overflow-wrap:anywhere}pre{padding:10px}}
+</style><main>
+<header><strong>LIGHTHOUSE</strong><small>VERIFICATION LOG</small><span class="badge ok">Verified</span></header>
+<h1>Which local whole hours occurred exactly once per day in each of four Chilean time zones from 2010 through 2025?</h1><p>List every qualifying hour and count missing and repeated labels for each zone, using the event extraction from IANA 2026f.</p>
+<div class="metrics"><div><strong>3 / 10</strong><span>Agent calls</span></div>
+<div><strong>0 / 0</strong><span>Subdivisions</span></div>
+<div><strong>1</strong><span>Compiled certificates</span></div></div>
+<section class="result"><span class="label">RESULT</span><pre>{&quot;hours&quot;: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], &quot;by_zone&quot;: [[15, 15], [6, 6], [14, 14], [15, 15]]}</pre><p>20 of the 24 hours were unique every day in all four zones. The observed exceptions affected 00:00, 21:00, 22:00, 23:00.</p></section>
+<p class="note">The certificate satisfies the contract pinned in the input. The conclusion is limited to that contract.</p><h2>Adversarial checks</h2><details><summary><span class="badge ok">No confirmed false positive</span> Round 1</summary><div class="in"><strong>Rejected by the predicate</strong><pre>{&quot;hours&quot;: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], &quot;by_zone&quot;: [[15, 15], [6, 6], [14, 14], [15, 15]]}</pre><p>A capital-only rule may overlook local transitions in another zone.</p><strong>Rejected by the predicate</strong><pre>{&quot;hours&quot;: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23], &quot;by_zone&quot;: [[15, 15], [6, 6], [14, 14], [15, 15]]}</pre><p>Checking missing hours alone treats repeated hours as unique.</p><strong>Rejected by the predicate</strong><pre>{&quot;hours&quot;: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], &quot;by_zone&quot;: [[15, 15], [6, 6], [14, 14], [15, 15]]}</pre><p>A conservative rule can omit one qualifying hour.</p><details><summary>Inspect predicate</summary><div class="in"><p>hours in increasing order, by_zone as [missing, repeated] per zone.</p><pre>islist(answer[&#x27;hours&#x27;]) and all(isint(h) and 0 &lt;= h &lt; 24 for h in answer[&#x27;hours&#x27;])
+and all(answer[&#x27;hours&#x27;][i-1] &lt; answer[&#x27;hours&#x27;][i] for i in range(1,len(answer[&#x27;hours&#x27;])))
+and all(len(e) == 4 and 0 &lt;= e[0] &lt; len(data[&#x27;zones&#x27;]) and data[&#x27;first&#x27;] &lt;= e[1] &lt;= data[&#x27;last&#x27;]
+       and 0 &lt;= e[2] &lt; 24 and (e[3] == 0 or e[3] == 2) for e in data[&#x27;events&#x27;])
+and all(any(h == v for v in answer[&#x27;hours&#x27;]) == all(e[2] != h for e in data[&#x27;events&#x27;]) for h in range(24))
+and islist(answer[&#x27;by_zone&#x27;]) and len(answer[&#x27;by_zone&#x27;]) == len(data[&#x27;zones&#x27;])
+and all(islist(answer[&#x27;by_zone&#x27;][i]) and len(answer[&#x27;by_zone&#x27;][i]) == 2
+        and all(answer[&#x27;by_zone&#x27;][i][j] == sum(1 for e in data[&#x27;events&#x27;] if e[0] == i and e[3] == 2*j)
+        for j in range(2)) for i in range(len(data[&#x27;zones&#x27;])))</pre></div></details></div></details>
+<h2>Run usage</h2><div class="metrics"><div><strong>0</strong><span>Tokens used · 0 limit</span></div><div><strong>USD 0.00</strong><span>Estimated API cost</span></div><div><strong>0</strong><span>API calls</span></div></div><details><summary>Token counts and per-call charges</summary><div class="in"><pre>{
+  &quot;subagents&quot;: 3,
+  &quot;subdivisions&quot;: 0,
+  &quot;input_tokens&quot;: 0,
+  &quot;cached_tokens&quot;: 0,
+  &quot;output_tokens&quot;: 0,
+  &quot;total_tokens&quot;: 0,
+  &quot;cost_usd&quot;: &quot;0.00&quot;,
+  &quot;max_tokens&quot;: 0,
+  &quot;api_calls&quot;: 0,
+  &quot;unconfirmed_reservation&quot;: 0,
+  &quot;known_tokens&quot;: 0,
+  &quot;blocked&quot;: false,
+  &quot;calls&quot;: []
+}</pre></div></details><h2>Research tree</h2>
+<details open><summary><b>R</b> Which local whole hours occurred exactly once per day in each of four Chilean time zones from 2010 through 2025? <span class="badge ok">Contract satisfied</span></summary><div class="in"><p>List every qualifying hour and count missing and repeated labels for each zone, using the event extraction from IANA 2026f.</p><details><summary>Executable contract · input</summary><div class="in"><p>hours in increasing order, by_zone as [missing, repeated] per zone.</p><pre>islist(answer[&#x27;hours&#x27;]) and all(isint(h) and 0 &lt;= h &lt; 24 for h in answer[&#x27;hours&#x27;])
+and all(answer[&#x27;hours&#x27;][i-1] &lt; answer[&#x27;hours&#x27;][i] for i in range(1,len(answer[&#x27;hours&#x27;])))
+and all(len(e) == 4 and 0 &lt;= e[0] &lt; len(data[&#x27;zones&#x27;]) and data[&#x27;first&#x27;] &lt;= e[1] &lt;= data[&#x27;last&#x27;]
+       and 0 &lt;= e[2] &lt; 24 and (e[3] == 0 or e[3] == 2) for e in data[&#x27;events&#x27;])
+and all(any(h == v for v in answer[&#x27;hours&#x27;]) == all(e[2] != h for e in data[&#x27;events&#x27;]) for h in range(24))
+and islist(answer[&#x27;by_zone&#x27;]) and len(answer[&#x27;by_zone&#x27;]) == len(data[&#x27;zones&#x27;])
+and all(islist(answer[&#x27;by_zone&#x27;][i]) and len(answer[&#x27;by_zone&#x27;][i]) == 2
+        and all(answer[&#x27;by_zone&#x27;][i][j] == sum(1 for e in data[&#x27;events&#x27;] if e[0] == i and e[3] == 2*j)
+        for j in range(2)) for i in range(len(data[&#x27;zones&#x27;])))</pre></div></details><details><summary><span class="badge ok">Accepted</span> Attempt 1</summary><div class="in"><p>20 of the 24 hours were unique every day in all four zones. The observed exceptions affected 00:00, 21:00, 22:00, 23:00.</p><pre>{
+  &quot;hours&quot;: [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  &quot;by_zone&quot;: [
+    [
+      15,
+      15
+    ],
+    [
+      6,
+      6
+    ],
+    [
+      14,
+      14
+    ],
+    [
+      15,
+      15
+    ]
+  ]
+}</pre><p>Strict local-time classification with pytz checked 561,024 labels. It recovered 100 exceptions. Exact agreement with the recorded events and answer: True.</p><p class="hash">proofs/R-1.py · SHA-256 f7cb5c20468c79532d9d1e387e1714ceebff8972da6e106ea0212004bd4320dd</p></div></details></div></details><h2>Reproducibility</h2>
+<details><summary>Original problem</summary><div class="in"><pre>{
+  &quot;problem&quot;: &quot;Which local whole hours occurred exactly once per day in each of four Chilean time zones from 2010 through 2025?&quot;,
+  &quot;success&quot;: &quot;List every qualifying hour and count missing and repeated labels for each zone, using the event extraction from IANA 2026f.&quot;,
+  &quot;data&quot;: {
+    &quot;first&quot;: 20100101,
+    &quot;last&quot;: 20251231,
+    &quot;release&quot;: &quot;2026f&quot;,
+    &quot;zones&quot;: [
+      &quot;America/Santiago&quot;,
+      &quot;America/Punta_Arenas&quot;,
+      &quot;America/Coyhaique&quot;,
+      &quot;Pacific/Easter&quot;
+    ],
+    &quot;event_format&quot;: &quot;zone index, YYYYMMDD, local hour, number of UTC occurrences&quot;,
+    &quot;events&quot;: [
+      [
+        0,
+        20100403,
+        23,
+        2
+      ],
+      [
+        0,
+        20101010,
+        0,
+        0
+      ],
+      [
+        0,
+        20110507,
+        23,
+        2
+      ],
+      [
+        0,
+        20110821,
+        0,
+        0
+      ],
+      [
+        0,
+        20120428,
+        23,
+        2
+      ],
+      [
+        0,
+        20120902,
+        0,
+        0
+      ],
+      [
+        0,
+        20130427,
+        23,
+        2
+      ],
+      [
+        0,
+        20130908,
+        0,
+        0
+      ],
+      [
+        0,
+        20140426,
+        23,
+        2
+      ],
+      [
+        0,
+        20140907,
+        0,
+        0
+      ],
+      [
+        0,
+        20160514,
+        23,
+        2
+      ],
+      [
+        0,
+        20160814,
+        0,
+        0
+      ],
+      [
+        0,
+        20170513,
+        23,
+        2
+      ],
+      [
+        0,
+        20170813,
+        0,
+        0
+      ],
+      [
+        0,
+        20180512,
+        23,
+        2
+      ],
+      [
+        0,
+        20180812,
+        0,
+        0
+      ],
+      [
+        0,
+        20190406,
+        23,
+        2
+      ],
+      [
+        0,
+        20190908,
+        0,
+        0
+      ],
+      [
+        0,
+        20200404,
+        23,
+        2
+      ],
+      [
+        0,
+        20200906,
+        0,
+        0
+      ],
+      [
+        0,
+        20210403,
+        23,
+        2
+      ],
+      [
+        0,
+        20210905,
+        0,
+        0
+      ],
+      [
+        0,
+        20220402,
+        23,
+        2
+      ],
+      [
+        0,
+        20220911,
+        0,
+        0
+      ],
+      [
+        0,
+        20230401,
+        23,
+        2
+      ],
+      [
+        0,
+        20230903,
+        0,
+        0
+      ],
+      [
+        0,
+        20240406,
+        23,
+        2
+      ],
+      [
+        0,
+        20240908,
+        0,
+        0
+      ],
+      [
+        0,
+        20250405,
+        23,
+        2
+      ],
+      [
+        0,
+        20250907,
+        0,
+        0
+      ],
+      [
+        1,
+        20100403,
+        23,
+        2
+      ],
+      [
+        1,
+        20101010,
+        0,
+        0
+      ],
+      [
+        1,
+        20110507,
+        23,
+        2
+      ],
+      [
+        1,
+        20110821,
+        0,
+        0
+      ],
+      [
+        1,
+        20120428,
+        23,
+        2
+      ],
+      [
+        1,
+        20120902,
+        0,
+        0
+      ],
+      [
+        1,
+        20130427,
+        23,
+        2
+      ],
+      [
+        1,
+        20130908,
+        0,
+        0
+      ],
+      [
+        1,
+        20140426,
+        23,
+        2
+      ],
+      [
+        1,
+        20140907,
+        0,
+        0
+      ],
+      [
+        1,
+        20160514,
+        23,
+        2
+      ],
+      [
+        1,
+        20160814,
+        0,
+        0
+      ],
+      [
+        2,
+        20100403,
+        23,
+        2
+      ],
+      [
+        2,
+        20101010,
+        0,
+        0
+      ],
+      [
+        2,
+        20110507,
+        23,
+        2
+      ],
+      [
+        2,
+        20110821,
+        0,
+        0
+      ],
+      [
+        2,
+        20120428,
+        23,
+        2
+      ],
+      [
+        2,
+        20120902,
+        0,
+        0
+      ],
+      [
+        2,
+        20130427,
+        23,
+        2
+      ],
+      [
+        2,
+        20130908,
+        0,
+        0
+      ],
+      [
+        2,
+        20140426,
+        23,
+        2
+      ],
+      [
+        2,
+        20140907,
+        0,
+        0
+      ],
+      [
+        2,
+        20160514,
+        23,
+        2
+      ],
+      [
+        2,
+        20160814,
+        0,
+        0
+      ],
+      [
+        2,
+        20170513,
+        23,
+        2
+      ],
+      [
+        2,
+        20170813,
+        0,
+        0
+      ],
+      [
+        2,
+        20180512,
+        23,
+        2
+      ],
+      [
+        2,
+        20180812,
+        0,
+        0
+      ],
+      [
+        2,
+        20190406,
+        23,
+        2
+      ],
+      [
+        2,
+        20190908,
+        0,
+        0
+      ],
+      [
+        2,
+        20200404,
+        23,
+        2
+      ],
+      [
+        2,
+        20200906,
+        0,
+        0
+      ],
+      [
+        2,
+        20210403,
+        23,
+        2
+      ],
+      [
+        2,
+        20210905,
+        0,
+        0
+      ],
+      [
+        2,
+        20220402,
+        23,
+        2
+      ],
+      [
+        2,
+        20220911,
+        0,
+        0
+      ],
+      [
+        2,
+        20230401,
+        23,
+        2
+      ],
+      [
+        2,
+        20230903,
+        0,
+        0
+      ],
+      [
+        2,
+        20240406,
+        23,
+        2
+      ],
+      [
+        2,
+        20240908,
+        0,
+        0
+      ],
+      [
+        3,
+        20100403,
+        21,
+        2
+      ],
+      [
+        3,
+        20101009,
+        22,
+        0
+      ],
+      [
+        3,
+        20110507,
+        21,
+        2
+      ],
+      [
+        3,
+        20110820,
+        22,
+        0
+      ],
+      [
+        3,
+        20120428,
+        21,
+        2
+      ],
+      [
+        3,
+        20120901,
+        22,
+        0
+      ],
+      [
+        3,
+        20130427,
+        21,
+        2
+      ],
+      [
+        3,
+        20130907,
+        22,
+        0
+      ],
+      [
+        3,
+        20140426,
+        21,
+        2
+      ],
+      [
+        3,
+        20140906,
+        22,
+        0
+      ],
+      [
+        3,
+        20160514,
+        21,
+        2
+      ],
+      [
+        3,
+        20160813,
+        22,
+        0
+      ],
+      [
+        3,
+        20170513,
+        21,
+        2
+      ],
+      [
+        3,
+        20170812,
+        22,
+        0
+      ],
+      [
+        3,
+        20180512,
+        21,
+        2
+      ],
+      [
+        3,
+        20180811,
+        22,
+        0
+      ],
+      [
+        3,
+        20190406,
+        21,
+        2
+      ],
+      [
+        3,
+        20190907,
+        22,
+        0
+      ],
+      [
+        3,
+        20200404,
+        21,
+        2
+      ],
+      [
+        3,
+        20200905,
+        22,
+        0
+      ],
+      [
+        3,
+        20210403,
+        21,
+        2
+      ],
+      [
+        3,
+        20210904,
+        22,
+        0
+      ],
+      [
+        3,
+        20220402,
+        21,
+        2
+      ],
+      [
+        3,
+        20220910,
+        22,
+        0
+      ],
+      [
+        3,
+        20230401,
+        21,
+        2
+      ],
+      [
+        3,
+        20230902,
+        22,
+        0
+      ],
+      [
+        3,
+        20240406,
+        21,
+        2
+      ],
+      [
+        3,
+        20240907,
+        22,
+        0
+      ],
+      [
+        3,
+        20250405,
+        21,
+        2
+      ],
+      [
+        3,
+        20250906,
+        22,
+        0
+      ]
+    ]
+  },
+  &quot;contract&quot;: {
+    &quot;kind&quot;: &quot;python&quot;,
+    &quot;format&quot;: &quot;hours in increasing order, by_zone as [missing, repeated] per zone.&quot;,
+    &quot;predicate&quot;: &quot;islist(answer[&#x27;hours&#x27;]) and all(isint(h) and 0 &lt;= h &lt; 24 for h in answer[&#x27;hours&#x27;])\nand all(answer[&#x27;hours&#x27;][i-1] &lt; answer[&#x27;hours&#x27;][i] for i in range(1,len(answer[&#x27;hours&#x27;])))\nand all(len(e) == 4 and 0 &lt;= e[0] &lt; len(data[&#x27;zones&#x27;]) and data[&#x27;first&#x27;] &lt;= e[1] &lt;= data[&#x27;last&#x27;]\n       and 0 &lt;= e[2] &lt; 24 and (e[3] == 0 or e[3] == 2) for e in data[&#x27;events&#x27;])\nand all(any(h == v for v in answer[&#x27;hours&#x27;]) == all(e[2] != h for e in data[&#x27;events&#x27;]) for h in range(24))\nand islist(answer[&#x27;by_zone&#x27;]) and len(answer[&#x27;by_zone&#x27;]) == len(data[&#x27;zones&#x27;])\nand all(islist(answer[&#x27;by_zone&#x27;][i]) and len(answer[&#x27;by_zone&#x27;][i]) == 2\n        and all(answer[&#x27;by_zone&#x27;][i][j] == sum(1 for e in data[&#x27;events&#x27;] if e[0] == i and e[3] == 2*j)\n        for j in range(2)) for i in range(len(data[&#x27;zones&#x27;])))&quot;
+  }
+}</pre></div></details><details><summary>Models and budgets</summary><div class="in"><pre>{
+  &quot;backend&quot;: &quot;study&quot;,
+  &quot;models&quot;: [
+    &quot;adversary.py&quot;,
+    &quot;builder.py&quot;,
+    &quot;reviewer.py&quot;,
+    &quot;unused&quot;
+  ],
+  &quot;roles&quot;: {
+    &quot;director&quot;: &quot;unused&quot;,
+    &quot;planner&quot;: &quot;unused&quot;,
+    &quot;builder&quot;: &quot;builder.py&quot;,
+    &quot;adversary&quot;: &quot;adversary.py&quot;,
+    &quot;reviewer&quot;: &quot;reviewer.py&quot;
+  },
+  &quot;limits&quot;: {
+    &quot;max_retries&quot;: 1,
+    &quot;max_meta_depth&quot;: 0,
+    &quot;max_depth&quot;: 0,
+    &quot;max_subdivisions&quot;: 0,
+    &quot;max_subagents&quot;: 10,
+    &quot;max_parallel&quot;: 3,
+    &quot;verify_seconds&quot;: 5,
+    &quot;request_seconds&quot;: 90,
+    &quot;max_tokens&quot;: 0,
+    &quot;max_output_tokens&quot;: 1024
+  },
+  &quot;prices&quot;: {},
+  &quot;distinct_reviewer_model&quot;: false,
+  &quot;programs&quot;: {
+    &quot;adversary&quot;: &quot;07a9efcd2c70ff7797769e1a5af49c388588d2ae9d8e881ce9a8ffd6487d3652&quot;,
+    &quot;builder&quot;: &quot;c293d74589737bf9643c796c2a130bbf687e26c59fb10fe8b85c02d7ef331fba&quot;,
+    &quot;reviewer&quot;: &quot;465379a7cda7b4a363b95473236784e2b3d0698b7b1d01f0393fea895acb89cc&quot;
+  }
+}</pre></div></details>
+<details><summary>Event log · 14</summary><div class="in"><table><tr><td>1</td><td>R</td><td>start</td><td>Which local whole hours occurred exactly once per day in each of four Chilean time zones from 2010 through 2025?</td></tr><tr><td>2</td><td>R</td><td>contract</td><td>Contract pinned in input</td></tr><tr><td>3</td><td>R</td><td>agent</td><td>adversary · adversary.py</td></tr><tr><td>4</td><td>R</td><td>probe</td><td>Failed clause: all((any((h == v for v in answer[&#x27;hours&#x27;])) == all((e[2] != h for e in data[&#x27;events&#x27;])) for h in range(24)))</td></tr><tr><td>5</td><td>R</td><td>probe</td><td>Failed clause: all((any((h == v for v in answer[&#x27;hours&#x27;])) == all((e[2] != h for e in data[&#x27;events&#x27;])) for h in range(24)))</td></tr><tr><td>6</td><td>R</td><td>probe</td><td>Failed clause: all((any((h == v for v in answer[&#x27;hours&#x27;])) == all((e[2] != h for e in data[&#x27;events&#x27;])) for h in range(24)))</td></tr><tr><td>7</td><td>R</td><td>audit</td><td>No confirmed false positive in this round</td></tr><tr><td>8</td><td>R</td><td>plan</td><td>Single pinned study with independent programs</td></tr><tr><td>9</td><td>R</td><td>agent</td><td>builder · builder.py</td></tr><tr><td>10</td><td>R</td><td>compile</td><td>Certificate compiled</td></tr><tr><td>11</td><td>R</td><td>verify</td><td>Valid certificate</td></tr><tr><td>12</td><td>R</td><td>agent</td><td>reviewer · reviewer.py</td></tr><tr><td>13</td><td>R</td><td>review</td><td>Strict local-time classification with pytz checked 561,024 labels. It recovered 100 exceptions. Exact agreement with the recorded events and answer: True.</td></tr><tr><td>14</td><td>R</td><td>finish</td><td>Certificate passed verification and independent review</td></tr></table></div></details>
+<footer><span>LIGHTHOUSE 0.3</span><span>Independent study programs</span></footer></main></html>
