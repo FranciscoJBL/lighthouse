@@ -1,0 +1,198 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Lighthouse · Verification log</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#162f34;font:16px/1.55 system-ui,sans-serif}
+main{max-width:960px;padding:32px 25px 75px;margin:auto}header,footer,.metrics{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
+header,footer{border-bottom:1px solid #b9c9c6;padding:0 0 18px;align-items:center}
+header strong{font:800 24px system-ui;letter-spacing:.14em}small,footer,.hash,.label{font:12px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+h1{font:normal clamp(31px,5vw,52px)/1.1 Georgia,serif;margin-bottom:12px;letter-spacing:-.025em}
+h2{font:normal 28px Georgia,serif;margin:34px 0 15px}p{margin:10px 0 15px}p,summary,td,pre,small{overflow-wrap:anywhere}
+.badge{display:inline-block;font:650 12px system-ui;padding:4px 10px;border-radius:20px;vertical-align:middle}
+.ok{background:#d7efe2;color:#15553d}.warn{background:#ffedbb;color:#795419}.bad{background:#fce3d7;color:#8a3212}
+.metrics{margin:24px 0;display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid #b9c9c6;padding:16px 0}
+.metrics span{display:block;font-size:12px;color:#456164}.metrics strong{font:normal 31px Georgia,serif}
+.result{background:#103f44;color:#f2faf8;border-radius:14px;padding:24px 27px}
+.result pre{background:#1c5054;color:white;font-size:15px}.result .label{color:#afe7d1}
+details{border:1px solid #ccd8d4;background:#fff;border-radius:9px;margin:10px 0}
+summary{padding:14px 16px;cursor:pointer;font-size:15px}summary b{font:600 14px monospace;color:#14756a;margin-right:4px}
+summary .badge{margin:0 5px}.in{padding:0 16px 6px}.note{border-left:3px solid #d6a639;padding:5px 15px}
+pre{background:#eff3f2;color:#133739;font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap;padding:16px;border-radius:7px}
+table{width:100%;border-collapse:collapse;font-size:13px}td{text-align:left;border-bottom:1px solid #dbe5e2;padding:7px 4px;vertical-align:top}
+td:first-child,td:nth-child(2){font:12px/1.5 monospace;color:#376863}footer{margin-top:35px;border:0}
+@media(max-width:540px){main{padding:20px 14px}.in{padding:0 8px 6px}summary{padding:12px 9px}.result{padding:16px}.metrics{gap:8px}.metrics strong{font-size:21px;overflow-wrap:anywhere}pre{padding:10px}}
+</style><main>
+<header><strong>LIGHTHOUSE</strong><small>VERIFICATION LOG</small><span class="badge ok">Verified</span></header>
+<h1>Which whole regions together account for at least half of Chile&#x27;s 2024 census count?</h1><p>Determine the minimum number of distinct regions at each target, count all pairs reaching half and give the leading pair&#x27;s margin above half in persons.</p>
+<div class="metrics"><div><strong>3 / 10</strong><span>Agent calls</span></div>
+<div><strong>0 / 0</strong><span>Subdivisions</span></div>
+<div><strong>1</strong><span>Compiled certificates</span></div></div>
+<section class="result"><span class="label">RESULT</span><pre>{&quot;rank&quot;: [6, 5, 10, 8, 11, 7, 13, 4, 2, 9, 12, 1, 3, 0, 15, 14], &quot;counts&quot;: [2, 4, 5, 7, 10, 12, 15], &quot;qualifying_pairs&quot;: 1, &quot;margin&quot;: 56578}</pre><p>Selecting the largest regions maximizes population at each size. Exactly 1 distinct pair(s) attain half. The top two contain 9,296,794 people.</p></section>
+<p class="note">The certificate satisfies the contract pinned in the input. The conclusion is limited to that contract.</p><h2>Adversarial checks</h2><details><summary><span class="badge ok">No confirmed false positive</span> Round 1</summary><div class="in"><strong>Rejected by the predicate</strong><pre>{&quot;rank&quot;: [6, 6, 5, 10, 8, 11, 7, 13, 4, 2, 9, 12, 1, 3, 0, 15], &quot;counts&quot;: [2, 2, 2, 2, 3, 4, 4], &quot;qualifying_pairs&quot;: 1, &quot;margin&quot;: 5561266}</pre><p>Counting the largest region twice inflates coverage.</p><strong>Rejected by the predicate</strong><pre>{&quot;rank&quot;: [6, 10, 5, 8, 11, 7, 13, 4, 2, 9, 12, 1, 3, 0, 15, 14], &quot;counts&quot;: [3, 4, 5, 7, 10, 12, 15], &quot;qualifying_pairs&quot;: 1, &quot;margin&quot;: -226416}</pre><p>Substituting the third largest region can change the majority.</p><strong>Rejected by the predicate</strong><pre>{&quot;rank&quot;: [6, 5, 10, 8, 11, 7, 13, 4, 2, 9, 12, 1, 3, 0, 15, 14], &quot;counts&quot;: [2, 4, 5, 7, 10, 12, 14], &quot;qualifying_pairs&quot;: 1, &quot;margin&quot;: 56578}</pre><p>One fewer region is claimed to suffice for the 99% threshold.</p><details><summary>Inspect predicate</summary><div class="in"><p>Descending zero-based rank, minimum counts, qualifying_pairs and margin.</p><pre>islist(answer[&#x27;rank&#x27;]) and len(answer[&#x27;rank&#x27;]) == len(data[&#x27;n&#x27;])
+and len(data[&#x27;names&#x27;]) == len(data[&#x27;n&#x27;]) and all(v &gt; 0 for v in data[&#x27;n&#x27;])
+and sum(data[&#x27;n&#x27;]) == data[&#x27;total&#x27;]
+and all(isint(i) and 0 &lt;= i &lt; len(data[&#x27;n&#x27;]) for i in answer[&#x27;rank&#x27;])
+and all(answer[&#x27;rank&#x27;][i] != answer[&#x27;rank&#x27;][j] for i in range(len(data[&#x27;n&#x27;])) for j in range(i))
+and all(data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j-1]] &gt;= data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(1,len(data[&#x27;n&#x27;])))
+and islist(answer[&#x27;counts&#x27;]) and len(answer[&#x27;counts&#x27;]) == len(data[&#x27;targets&#x27;])
+and all(isint(k) and 1 &lt;= k &lt;= len(data[&#x27;n&#x27;]) for k in answer[&#x27;counts&#x27;])
+and all(100*sum(data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(answer[&#x27;counts&#x27;][i]-1))
+    &lt; data[&#x27;targets&#x27;][i]*data[&#x27;total&#x27;]
+    &lt;= 100*sum(data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(answer[&#x27;counts&#x27;][i]))
+    for i in range(len(data[&#x27;targets&#x27;])))
+and answer[&#x27;qualifying_pairs&#x27;] == sum(1 for i in range(len(data[&#x27;n&#x27;])) for j in range(i)
+    if 2*(data[&#x27;n&#x27;][i]+data[&#x27;n&#x27;][j]) &gt;= data[&#x27;total&#x27;])
+and answer[&#x27;margin&#x27;] == data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][0]]+data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][1]]-data[&#x27;total&#x27;]//2</pre></div></details></div></details>
+<h2>Run usage</h2><div class="metrics"><div><strong>0</strong><span>Tokens used · 0 limit</span></div><div><strong>USD 0.00</strong><span>Estimated API cost</span></div><div><strong>0</strong><span>API calls</span></div></div><details><summary>Token counts and per-call charges</summary><div class="in"><pre>{
+  &quot;subagents&quot;: 3,
+  &quot;subdivisions&quot;: 0,
+  &quot;input_tokens&quot;: 0,
+  &quot;cached_tokens&quot;: 0,
+  &quot;output_tokens&quot;: 0,
+  &quot;total_tokens&quot;: 0,
+  &quot;cost_usd&quot;: &quot;0.00&quot;,
+  &quot;max_tokens&quot;: 0,
+  &quot;api_calls&quot;: 0,
+  &quot;unconfirmed_reservation&quot;: 0,
+  &quot;known_tokens&quot;: 0,
+  &quot;blocked&quot;: false,
+  &quot;calls&quot;: []
+}</pre></div></details><h2>Research tree</h2>
+<details open><summary><b>R</b> Which whole regions together account for at least half of Chile&#x27;s 2024 census count? <span class="badge ok">Contract satisfied</span></summary><div class="in"><p>Determine the minimum number of distinct regions at each target, count all pairs reaching half and give the leading pair&#x27;s margin above half in persons.</p><details><summary>Executable contract · input</summary><div class="in"><p>Descending zero-based rank, minimum counts, qualifying_pairs and margin.</p><pre>islist(answer[&#x27;rank&#x27;]) and len(answer[&#x27;rank&#x27;]) == len(data[&#x27;n&#x27;])
+and len(data[&#x27;names&#x27;]) == len(data[&#x27;n&#x27;]) and all(v &gt; 0 for v in data[&#x27;n&#x27;])
+and sum(data[&#x27;n&#x27;]) == data[&#x27;total&#x27;]
+and all(isint(i) and 0 &lt;= i &lt; len(data[&#x27;n&#x27;]) for i in answer[&#x27;rank&#x27;])
+and all(answer[&#x27;rank&#x27;][i] != answer[&#x27;rank&#x27;][j] for i in range(len(data[&#x27;n&#x27;])) for j in range(i))
+and all(data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j-1]] &gt;= data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(1,len(data[&#x27;n&#x27;])))
+and islist(answer[&#x27;counts&#x27;]) and len(answer[&#x27;counts&#x27;]) == len(data[&#x27;targets&#x27;])
+and all(isint(k) and 1 &lt;= k &lt;= len(data[&#x27;n&#x27;]) for k in answer[&#x27;counts&#x27;])
+and all(100*sum(data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(answer[&#x27;counts&#x27;][i]-1))
+    &lt; data[&#x27;targets&#x27;][i]*data[&#x27;total&#x27;]
+    &lt;= 100*sum(data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(answer[&#x27;counts&#x27;][i]))
+    for i in range(len(data[&#x27;targets&#x27;])))
+and answer[&#x27;qualifying_pairs&#x27;] == sum(1 for i in range(len(data[&#x27;n&#x27;])) for j in range(i)
+    if 2*(data[&#x27;n&#x27;][i]+data[&#x27;n&#x27;][j]) &gt;= data[&#x27;total&#x27;])
+and answer[&#x27;margin&#x27;] == data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][0]]+data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][1]]-data[&#x27;total&#x27;]//2</pre></div></details><details><summary><span class="badge ok">Accepted</span> Attempt 1</summary><div class="in"><p>Selecting the largest regions maximizes population at each size. Exactly 1 distinct pair(s) attain half. The top two contain 9,296,794 people.</p><pre>{
+  &quot;rank&quot;: [
+    6,
+    5,
+    10,
+    8,
+    11,
+    7,
+    13,
+    4,
+    2,
+    9,
+    12,
+    1,
+    3,
+    0,
+    15,
+    14
+  ],
+  &quot;counts&quot;: [
+    2,
+    4,
+    5,
+    7,
+    10,
+    12,
+    15
+  ],
+  &quot;qualifying_pairs&quot;: 1,
+  &quot;margin&quot;: 56578
+}</pre><p>Enumeration covered 65,536 regional subsets. It found 1 qualifying pair(s) and minimum counts [2, 4, 5, 7, 10, 12, 15].</p><p class="hash">proofs/R-1.py · SHA-256 fbd4d9d43437cf565538d02f866e8d6b5d792b2449ad9a9deae327f403d36514</p></div></details></div></details><h2>Reproducibility</h2>
+<details><summary>Original problem</summary><div class="in"><pre>{
+  &quot;problem&quot;: &quot;Which whole regions together account for at least half of Chile&#x27;s 2024 census count?&quot;,
+  &quot;success&quot;: &quot;Determine the minimum number of distinct regions at each target, count all pairs reaching half and give the leading pair&#x27;s margin above half in persons.&quot;,
+  &quot;data&quot;: {
+    &quot;names&quot;: [
+      &quot;Arica y Parinacota&quot;,
+      &quot;Tarapacá&quot;,
+      &quot;Antofagasta&quot;,
+      &quot;Atacama&quot;,
+      &quot;Coquimbo&quot;,
+      &quot;Valparaíso&quot;,
+      &quot;Metropolitana de Santiago&quot;,
+      &quot;O&#x27;Higgins&quot;,
+      &quot;Maule&quot;,
+      &quot;Ñuble&quot;,
+      &quot;Biobío&quot;,
+      &quot;La Araucanía&quot;,
+      &quot;Los Ríos&quot;,
+      &quot;Los Lagos&quot;,
+      &quot;Aysén&quot;,
+      &quot;Magallanes&quot;
+    ],
+    &quot;n&quot;: [
+      244569,
+      369806,
+      635416,
+      299180,
+      832864,
+      1896053,
+      7400741,
+      987228,
+      1123008,
+      512289,
+      1613059,
+      1010423,
+      398230,
+      890284,
+      100745,
+      166537
+    ],
+    &quot;total&quot;: 18480432,
+    &quot;targets&quot;: [
+      50,
+      60,
+      70,
+      80,
+      90,
+      95,
+      99
+    ]
+  },
+  &quot;contract&quot;: {
+    &quot;kind&quot;: &quot;python&quot;,
+    &quot;format&quot;: &quot;Descending zero-based rank, minimum counts, qualifying_pairs and margin.&quot;,
+    &quot;predicate&quot;: &quot;islist(answer[&#x27;rank&#x27;]) and len(answer[&#x27;rank&#x27;]) == len(data[&#x27;n&#x27;])\nand len(data[&#x27;names&#x27;]) == len(data[&#x27;n&#x27;]) and all(v &gt; 0 for v in data[&#x27;n&#x27;])\nand sum(data[&#x27;n&#x27;]) == data[&#x27;total&#x27;]\nand all(isint(i) and 0 &lt;= i &lt; len(data[&#x27;n&#x27;]) for i in answer[&#x27;rank&#x27;])\nand all(answer[&#x27;rank&#x27;][i] != answer[&#x27;rank&#x27;][j] for i in range(len(data[&#x27;n&#x27;])) for j in range(i))\nand all(data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j-1]] &gt;= data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(1,len(data[&#x27;n&#x27;])))\nand islist(answer[&#x27;counts&#x27;]) and len(answer[&#x27;counts&#x27;]) == len(data[&#x27;targets&#x27;])\nand all(isint(k) and 1 &lt;= k &lt;= len(data[&#x27;n&#x27;]) for k in answer[&#x27;counts&#x27;])\nand all(100*sum(data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(answer[&#x27;counts&#x27;][i]-1))\n    &lt; data[&#x27;targets&#x27;][i]*data[&#x27;total&#x27;]\n    &lt;= 100*sum(data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(answer[&#x27;counts&#x27;][i]))\n    for i in range(len(data[&#x27;targets&#x27;])))\nand answer[&#x27;qualifying_pairs&#x27;] == sum(1 for i in range(len(data[&#x27;n&#x27;])) for j in range(i)\n    if 2*(data[&#x27;n&#x27;][i]+data[&#x27;n&#x27;][j]) &gt;= data[&#x27;total&#x27;])\nand answer[&#x27;margin&#x27;] == data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][0]]+data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][1]]-data[&#x27;total&#x27;]//2&quot;
+  }
+}</pre></div></details><details><summary>Models and budgets</summary><div class="in"><pre>{
+  &quot;backend&quot;: &quot;study&quot;,
+  &quot;models&quot;: [
+    &quot;adversary.py&quot;,
+    &quot;builder.py&quot;,
+    &quot;reviewer.py&quot;,
+    &quot;unused&quot;
+  ],
+  &quot;roles&quot;: {
+    &quot;director&quot;: &quot;unused&quot;,
+    &quot;planner&quot;: &quot;unused&quot;,
+    &quot;builder&quot;: &quot;builder.py&quot;,
+    &quot;adversary&quot;: &quot;adversary.py&quot;,
+    &quot;reviewer&quot;: &quot;reviewer.py&quot;
+  },
+  &quot;limits&quot;: {
+    &quot;max_retries&quot;: 1,
+    &quot;max_meta_depth&quot;: 0,
+    &quot;max_depth&quot;: 0,
+    &quot;max_subdivisions&quot;: 0,
+    &quot;max_subagents&quot;: 10,
+    &quot;max_parallel&quot;: 3,
+    &quot;verify_seconds&quot;: 5,
+    &quot;request_seconds&quot;: 90,
+    &quot;max_tokens&quot;: 0,
+    &quot;max_output_tokens&quot;: 1024
+  },
+  &quot;prices&quot;: {},
+  &quot;distinct_reviewer_model&quot;: false,
+  &quot;programs&quot;: {
+    &quot;adversary&quot;: &quot;ea3b743352956be1789f55534a8b398372fa37d3cec91e2418cadbaf3325340f&quot;,
+    &quot;builder&quot;: &quot;4deb2df36b4e1c7b5e5e49b6857676c7e8b9d5aa52ec7a16d6a37c4b9e5ab7f1&quot;,
+    &quot;reviewer&quot;: &quot;f99b90ae759f953ae3ef28d1c4326a9784aa90d72d0472ecbda8317e4031127a&quot;
+  }
+}</pre></div></details>
+<details><summary>Event log · 14</summary><div class="in"><table><tr><td>1</td><td>R</td><td>start</td><td>Which whole regions together account for at least half of Chile&#x27;s 2024 census count?</td></tr><tr><td>2</td><td>R</td><td>contract</td><td>Contract pinned in input</td></tr><tr><td>3</td><td>R</td><td>agent</td><td>adversary · adversary.py</td></tr><tr><td>4</td><td>R</td><td>probe</td><td>Failed clause: all((answer[&#x27;rank&#x27;][i] != answer[&#x27;rank&#x27;][j] for i in range(len(data[&#x27;n&#x27;])) for j in range(i)))</td></tr><tr><td>5</td><td>R</td><td>probe</td><td>Failed clause: all((data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j - 1]] &gt;= data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(1, len(data[&#x27;n&#x27;]))))</td></tr><tr><td>6</td><td>R</td><td>probe</td><td>Failed clause: all((100 * sum((data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(answer[&#x27;counts&#x27;][i] - 1))) &lt; data[&#x27;targets&#x27;][i] * data[&#x27;total&#x27;] &lt;= 100 * sum((data[&#x27;n&#x27;][answer[&#x27;rank&#x27;][j]] for j in range(answer[&#x27;counts&#x27;][i]))) for i in range(len(data[&#x27;targets&#x27;]))))</td></tr><tr><td>7</td><td>R</td><td>audit</td><td>No confirmed false positive in this round</td></tr><tr><td>8</td><td>R</td><td>plan</td><td>Single pinned study with independent programs</td></tr><tr><td>9</td><td>R</td><td>agent</td><td>builder · builder.py</td></tr><tr><td>10</td><td>R</td><td>compile</td><td>Certificate compiled</td></tr><tr><td>11</td><td>R</td><td>verify</td><td>Valid certificate</td></tr><tr><td>12</td><td>R</td><td>agent</td><td>reviewer · reviewer.py</td></tr><tr><td>13</td><td>R</td><td>review</td><td>Enumeration covered 65,536 regional subsets. It found 1 qualifying pair(s) and minimum counts [2, 4, 5, 7, 10, 12, 15].</td></tr><tr><td>14</td><td>R</td><td>finish</td><td>Certificate passed verification and independent review</td></tr></table></div></details>
+<footer><span>LIGHTHOUSE 0.3</span><span>Independent study programs</span></footer></main></html>

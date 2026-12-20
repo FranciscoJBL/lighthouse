@@ -1,0 +1,446 @@
+{
+  "version": 2,
+  "status": "verified",
+  "basis": "input",
+  "usage": {
+    "subagents": 3,
+    "subdivisions": 0,
+    "input_tokens": 0,
+    "cached_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0,
+    "cost_usd": "0.00",
+    "max_tokens": 0,
+    "api_calls": 0,
+    "unconfirmed_reservation": 0,
+    "known_tokens": 0,
+    "blocked": false,
+    "calls": []
+  },
+  "settings": {
+    "backend": "study",
+    "models": [
+      "adversary.py",
+      "builder.py",
+      "reviewer.py",
+      "unused"
+    ],
+    "roles": {
+      "director": "unused",
+      "planner": "unused",
+      "builder": "builder.py",
+      "adversary": "adversary.py",
+      "reviewer": "reviewer.py"
+    },
+    "limits": {
+      "max_retries": 1,
+      "max_meta_depth": 0,
+      "max_depth": 0,
+      "max_subdivisions": 0,
+      "max_subagents": 10,
+      "max_parallel": 3,
+      "verify_seconds": 5,
+      "request_seconds": 90,
+      "max_tokens": 0,
+      "max_output_tokens": 1024
+    },
+    "prices": {},
+    "distinct_reviewer_model": false,
+    "programs": {
+      "adversary": "ea3b743352956be1789f55534a8b398372fa37d3cec91e2418cadbaf3325340f",
+      "builder": "4deb2df36b4e1c7b5e5e49b6857676c7e8b9d5aa52ec7a16d6a37c4b9e5ab7f1",
+      "reviewer": "f99b90ae759f953ae3ef28d1c4326a9784aa90d72d0472ecbda8317e4031127a"
+    }
+  },
+  "root": {
+    "id": "R",
+    "level": 0,
+    "goal": {
+      "problem": "Which whole regions together account for at least half of Chile's 2024 census count?",
+      "success": "Determine the minimum number of distinct regions at each target, count all pairs reaching half and give the leading pair's margin above half in persons.",
+      "data": {
+        "names": [
+          "Arica y Parinacota",
+          "Tarapacá",
+          "Antofagasta",
+          "Atacama",
+          "Coquimbo",
+          "Valparaíso",
+          "Metropolitana de Santiago",
+          "O'Higgins",
+          "Maule",
+          "Ñuble",
+          "Biobío",
+          "La Araucanía",
+          "Los Ríos",
+          "Los Lagos",
+          "Aysén",
+          "Magallanes"
+        ],
+        "n": [
+          244569,
+          369806,
+          635416,
+          299180,
+          832864,
+          1896053,
+          7400741,
+          987228,
+          1123008,
+          512289,
+          1613059,
+          1010423,
+          398230,
+          890284,
+          100745,
+          166537
+        ],
+        "total": 18480432,
+        "targets": [
+          50,
+          60,
+          70,
+          80,
+          90,
+          95,
+          99
+        ]
+      },
+      "contract": {
+        "kind": "python",
+        "format": "Descending zero-based rank, minimum counts, qualifying_pairs and margin.",
+        "predicate": "islist(answer['rank']) and len(answer['rank']) == len(data['n'])\nand len(data['names']) == len(data['n']) and all(v > 0 for v in data['n'])\nand sum(data['n']) == data['total']\nand all(isint(i) and 0 <= i < len(data['n']) for i in answer['rank'])\nand all(answer['rank'][i] != answer['rank'][j] for i in range(len(data['n'])) for j in range(i))\nand all(data['n'][answer['rank'][j-1]] >= data['n'][answer['rank'][j]] for j in range(1,len(data['n'])))\nand islist(answer['counts']) and len(answer['counts']) == len(data['targets'])\nand all(isint(k) and 1 <= k <= len(data['n']) for k in answer['counts'])\nand all(100*sum(data['n'][answer['rank'][j]] for j in range(answer['counts'][i]-1))\n    < data['targets'][i]*data['total']\n    <= 100*sum(data['n'][answer['rank'][j]] for j in range(answer['counts'][i]))\n    for i in range(len(data['targets'])))\nand answer['qualifying_pairs'] == sum(1 for i in range(len(data['n'])) for j in range(i)\n    if 2*(data['n'][i]+data['n'][j]) >= data['total'])\nand answer['margin'] == data['n'][answer['rank'][0]]+data['n'][answer['rank'][1]]-data['total']//2"
+      }
+    },
+    "children": [],
+    "attempts": [
+      {
+        "number": 1,
+        "accepted": true,
+        "answer": {
+          "rank": [
+            6,
+            5,
+            10,
+            8,
+            11,
+            7,
+            13,
+            4,
+            2,
+            9,
+            12,
+            1,
+            3,
+            0,
+            15,
+            14
+          ],
+          "counts": [
+            2,
+            4,
+            5,
+            7,
+            10,
+            12,
+            15
+          ],
+          "qualifying_pairs": 1,
+          "margin": 56578
+        },
+        "explanation": "Selecting the largest regions maximizes population at each size. Exactly 1 distinct pair(s) attain half. The top two contain 9,296,794 people.",
+        "sha256": "fbd4d9d43437cf565538d02f866e8d6b5d792b2449ad9a9deae327f403d36514",
+        "file": "proofs/R-1.py",
+        "stage": "review",
+        "reason": "Enumeration covered 65,536 regional subsets. It found 1 qualifying pair(s) and minimum counts [2, 4, 5, 7, 10, 12, 15]."
+      }
+    ],
+    "audits": [
+      {
+        "contract": {
+          "kind": "python",
+          "format": "Descending zero-based rank, minimum counts, qualifying_pairs and margin.",
+          "predicate": "islist(answer['rank']) and len(answer['rank']) == len(data['n'])\nand len(data['names']) == len(data['n']) and all(v > 0 for v in data['n'])\nand sum(data['n']) == data['total']\nand all(isint(i) and 0 <= i < len(data['n']) for i in answer['rank'])\nand all(answer['rank'][i] != answer['rank'][j] for i in range(len(data['n'])) for j in range(i))\nand all(data['n'][answer['rank'][j-1]] >= data['n'][answer['rank'][j]] for j in range(1,len(data['n'])))\nand islist(answer['counts']) and len(answer['counts']) == len(data['targets'])\nand all(isint(k) and 1 <= k <= len(data['n']) for k in answer['counts'])\nand all(100*sum(data['n'][answer['rank'][j]] for j in range(answer['counts'][i]-1))\n    < data['targets'][i]*data['total']\n    <= 100*sum(data['n'][answer['rank'][j]] for j in range(answer['counts'][i]))\n    for i in range(len(data['targets'])))\nand answer['qualifying_pairs'] == sum(1 for i in range(len(data['n'])) for j in range(i)\n    if 2*(data['n'][i]+data['n'][j]) >= data['total'])\nand answer['margin'] == data['n'][answer['rank'][0]]+data['n'][answer['rank'][1]]-data['total']//2"
+        },
+        "probes": [
+          {
+            "answer": {
+              "rank": [
+                6,
+                6,
+                5,
+                10,
+                8,
+                11,
+                7,
+                13,
+                4,
+                2,
+                9,
+                12,
+                1,
+                3,
+                0,
+                15
+              ],
+              "counts": [
+                2,
+                2,
+                2,
+                2,
+                3,
+                4,
+                4
+              ],
+              "qualifying_pairs": 1,
+              "margin": 5561266
+            },
+            "reason": "Counting the largest region twice inflates coverage.",
+            "compiled": true,
+            "passed": false,
+            "diagnostic": "Failed clause: all((answer['rank'][i] != answer['rank'][j] for i in range(len(data['n'])) for j in range(i)))",
+            "sha256": "5b9a53fec21d839360f7534dc55462eaae60bfed74e4f82b11c90347b2b2574a"
+          },
+          {
+            "answer": {
+              "rank": [
+                6,
+                10,
+                5,
+                8,
+                11,
+                7,
+                13,
+                4,
+                2,
+                9,
+                12,
+                1,
+                3,
+                0,
+                15,
+                14
+              ],
+              "counts": [
+                3,
+                4,
+                5,
+                7,
+                10,
+                12,
+                15
+              ],
+              "qualifying_pairs": 1,
+              "margin": -226416
+            },
+            "reason": "Substituting the third largest region can change the majority.",
+            "compiled": true,
+            "passed": false,
+            "diagnostic": "Failed clause: all((data['n'][answer['rank'][j - 1]] >= data['n'][answer['rank'][j]] for j in range(1, len(data['n']))))",
+            "sha256": "e505c829155c2f64faf6913ffc1d98aea7d7949769b46679b7a2b15538011c6b"
+          },
+          {
+            "answer": {
+              "rank": [
+                6,
+                5,
+                10,
+                8,
+                11,
+                7,
+                13,
+                4,
+                2,
+                9,
+                12,
+                1,
+                3,
+                0,
+                15,
+                14
+              ],
+              "counts": [
+                2,
+                4,
+                5,
+                7,
+                10,
+                12,
+                14
+              ],
+              "qualifying_pairs": 1,
+              "margin": 56578
+            },
+            "reason": "One fewer region is claimed to suffice for the 99% threshold.",
+            "compiled": true,
+            "passed": false,
+            "diagnostic": "Failed clause: all((100 * sum((data['n'][answer['rank'][j]] for j in range(answer['counts'][i] - 1))) < data['targets'][i] * data['total'] <= 100 * sum((data['n'][answer['rank'][j]] for j in range(answer['counts'][i]))) for i in range(len(data['targets']))))",
+            "sha256": "c827323aecadadb7e419e289f3560d6b94c89771125ec39bc93d799511be3ae4"
+          }
+        ],
+        "cleared": true
+      }
+    ],
+    "meta": null,
+    "contract": {
+      "kind": "python",
+      "format": "Descending zero-based rank, minimum counts, qualifying_pairs and margin.",
+      "predicate": "islist(answer['rank']) and len(answer['rank']) == len(data['n'])\nand len(data['names']) == len(data['n']) and all(v > 0 for v in data['n'])\nand sum(data['n']) == data['total']\nand all(isint(i) and 0 <= i < len(data['n']) for i in answer['rank'])\nand all(answer['rank'][i] != answer['rank'][j] for i in range(len(data['n'])) for j in range(i))\nand all(data['n'][answer['rank'][j-1]] >= data['n'][answer['rank'][j]] for j in range(1,len(data['n'])))\nand islist(answer['counts']) and len(answer['counts']) == len(data['targets'])\nand all(isint(k) and 1 <= k <= len(data['n']) for k in answer['counts'])\nand all(100*sum(data['n'][answer['rank'][j]] for j in range(answer['counts'][i]-1))\n    < data['targets'][i]*data['total']\n    <= 100*sum(data['n'][answer['rank'][j]] for j in range(answer['counts'][i]))\n    for i in range(len(data['targets'])))\nand answer['qualifying_pairs'] == sum(1 for i in range(len(data['n'])) for j in range(i)\n    if 2*(data['n'][i]+data['n'][j]) >= data['total'])\nand answer['margin'] == data['n'][answer['rank'][0]]+data['n'][answer['rank'][1]]-data['total']//2"
+    },
+    "origin": "input",
+    "answer": {
+      "rank": [
+        6,
+        5,
+        10,
+        8,
+        11,
+        7,
+        13,
+        4,
+        2,
+        9,
+        12,
+        1,
+        3,
+        0,
+        15,
+        14
+      ],
+      "counts": [
+        2,
+        4,
+        5,
+        7,
+        10,
+        12,
+        15
+      ],
+      "qualifying_pairs": 1,
+      "margin": 56578
+    },
+    "explanation": "Selecting the largest regions maximizes population at each size. Exactly 1 distinct pair(s) attain half. The top two contain 9,296,794 people.",
+    "status": "verified",
+    "reason": "Certificate passed verification and independent review"
+  },
+  "events": [
+    {
+      "seq": 1,
+      "ms": 0,
+      "node": "R",
+      "phase": "start",
+      "message": "Which whole regions together account for at least half of Chile's 2024 census count?",
+      "level": 0
+    },
+    {
+      "seq": 2,
+      "ms": 0,
+      "node": "R",
+      "phase": "contract",
+      "message": "Contract pinned in input"
+    },
+    {
+      "seq": 3,
+      "ms": 0,
+      "node": "R",
+      "phase": "agent",
+      "message": "adversary · adversary.py",
+      "agent": "adversary-1",
+      "role": "adversary",
+      "model": "adversary.py"
+    },
+    {
+      "seq": 4,
+      "ms": 55,
+      "node": "R",
+      "phase": "probe",
+      "message": "Failed clause: all((answer['rank'][i] != answer['rank'][j] for i in range(len(data['n'])) for j in range(i)))",
+      "passed": false
+    },
+    {
+      "seq": 5,
+      "ms": 97,
+      "node": "R",
+      "phase": "probe",
+      "message": "Failed clause: all((data['n'][answer['rank'][j - 1]] >= data['n'][answer['rank'][j]] for j in range(1, len(data['n']))))",
+      "passed": false
+    },
+    {
+      "seq": 6,
+      "ms": 125,
+      "node": "R",
+      "phase": "probe",
+      "message": "Failed clause: all((100 * sum((data['n'][answer['rank'][j]] for j in range(answer['counts'][i] - 1))) < data['targets'][i] * data['total'] <= 100 * sum((data['n'][answer['rank'][j]] for j in range(answer['counts'][i]))) for i in range(len(data['targets']))))",
+      "passed": false
+    },
+    {
+      "seq": 7,
+      "ms": 125,
+      "node": "R",
+      "phase": "audit",
+      "message": "No confirmed false positive in this round"
+    },
+    {
+      "seq": 8,
+      "ms": 125,
+      "node": "R",
+      "phase": "plan",
+      "message": "Single pinned study with independent programs"
+    },
+    {
+      "seq": 9,
+      "ms": 125,
+      "node": "R",
+      "phase": "agent",
+      "message": "builder · builder.py",
+      "agent": "builder-2",
+      "role": "builder",
+      "model": "builder.py"
+    },
+    {
+      "seq": 10,
+      "ms": 144,
+      "node": "R",
+      "phase": "compile",
+      "message": "Certificate compiled",
+      "attempt": 1,
+      "sha256": "fbd4d9d43437cf565538d02f866e8d6b5d792b2449ad9a9deae327f403d36514"
+    },
+    {
+      "seq": 11,
+      "ms": 170,
+      "node": "R",
+      "phase": "verify",
+      "message": "Valid certificate",
+      "accepted": true,
+      "attempt": 1
+    },
+    {
+      "seq": 12,
+      "ms": 170,
+      "node": "R",
+      "phase": "agent",
+      "message": "reviewer · reviewer.py",
+      "agent": "reviewer-3",
+      "role": "reviewer",
+      "model": "reviewer.py"
+    },
+    {
+      "seq": 13,
+      "ms": 204,
+      "node": "R",
+      "phase": "review",
+      "message": "Enumeration covered 65,536 regional subsets. It found 1 qualifying pair(s) and minimum counts [2, 4, 5, 7, 10, 12, 15].",
+      "stage": "proof",
+      "accepted": true
+    },
+    {
+      "seq": 14,
+      "ms": 204,
+      "node": "R",
+      "phase": "finish",
+      "message": "Certificate passed verification and independent review",
+      "status": "verified"
+    }
+  ]
+}
