@@ -50,8 +50,8 @@ Enumeration of 131,072 subsets found 107 minimum sets for coverage 1, with manda
 Run the following from a clean checkout of this branch. The first command replays the evidence. The second runs the research programs and needs a fresh destination. Review the code and any study dependencies before running it.
 
 ```sh
-python -m lighthouse replay problems/metro-interchanges/problem.json problems/metro-interchanges/results
-python -m lighthouse study problems/metro-interchanges --out runs/metro-interchanges
+python -m marr replay problems/metro-interchanges/problem.json problems/metro-interchanges/results
+python -m marr study problems/metro-interchanges --out runs/metro-interchanges
 ```
 
 The study used 3 local role invocations, zero model API calls and zero billed model tokens. This count excludes research design, writing and editorial work. The certificate checks the mathematical statement against the supplied input. Source selection, transcription and interpretation remain subject to human review.

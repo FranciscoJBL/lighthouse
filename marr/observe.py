@@ -7,7 +7,9 @@ from itertools import chain
 
 from .kernel import encode, require
 
-PRIVATE = ".lighthouse"
+PRIVATE = ".marr"
+LEGACY_PRIVATE = ".lighthouse"
+PRIVATE_DIRS = frozenset((PRIVATE, LEGACY_PRIVATE))
 SENSITIVE = re.compile(r"(?:^|[_-])(?:authorization|cookie|secret|password|access_token|refresh_token|api_?key|private_key|token)$", re.I)
 HIDDEN = {"reasoning", "reasoning_content", "chain_of_thought", "thinking", "analysis_trace"}
 ROUTES = {"hypothesizer": {"director", "planner", "builder"},

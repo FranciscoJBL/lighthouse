@@ -3,25 +3,30 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lighthouse-research"
-version = "0.8.0"
-description = "Multi-agent recursive research with executable certificates"
+name = "marr-research"
+version = "0.9.0"
+description = "Multi-Agent Recursive Research with executable certificates"
 requires-python = ">=3.11"
 readme = "README.md"
 license = "MIT"
 dependencies = []
 
+[project.urls]
+Repository = "https://github.com/FranciscoJBL/marr"
+Documentation = "https://github.com/FranciscoJBL/marr#readme"
+Issues = "https://github.com/FranciscoJBL/marr/issues"
+
 [project.scripts]
-lighthouse = "lighthouse.__main__:main"
+marr = "marr.__main__:main"
 
 [tool.setuptools]
-packages = ["lighthouse", "lighthouse.census", "lighthouse.agent_skill", "lighthouse.examples"]
+packages = ["marr", "marr.census", "marr.agent_skill", "marr.examples"]
 
 [tool.setuptools.package-dir]
-"lighthouse.census" = "problems/census-coverage"
-"lighthouse.agent_skill" = ".agents/skills/lighthouse"
+"marr.census" = "problems/census-coverage"
+"marr.agent_skill" = ".agents/skills/marr"
 
 [tool.setuptools.package-data]
-lighthouse = ["monitor.html"]
-"lighthouse.census" = ["problem.json"]
-"lighthouse.agent_skill" = ["SKILL.md"]
+marr = ["monitor.html"]
+"marr.census" = ["problem.json"]
+"marr.agent_skill" = ["SKILL.md"]

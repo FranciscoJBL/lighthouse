@@ -31,7 +31,7 @@ def manuscript(directory):
     result = json.loads(read(src / "report.json"))
     if result["version"] in (3, 4):
         return record(directory, data, result, notes)
-    # Preserve byte-for-byte manuscript support for v0.3 submissions.
+    # Legacy evidence stays intact. Only the reproduction commands use the current CLI.
     receipt = replay(data, src)
     require(receipt["status"] == "verified", "An editorial submission needs a pinned criterion")
     require(legacy_fingerprints(directory) == result["settings"].get("programs"), "Study programs differ from the recorded run")
@@ -66,8 +66,8 @@ The [pinned question and success criterion](problem.json) passed executable veri
 Run the following from a clean checkout of this branch. The first command replays the evidence. The second runs the research programs and needs a fresh destination. Review the code and any study dependencies before running it.
 
 ```sh
-python -m lighthouse replay {prefix}/problem.json {prefix}/results
-python -m lighthouse study {prefix} --out runs/{directory.name}
+python -m marr replay {prefix}/problem.json {prefix}/results
+python -m marr study {prefix} --out runs/{directory.name}
 ```
 
 The study used {usage['subagents']} local role invocations, zero model API calls and zero billed model tokens. This count excludes research design, writing and editorial work. The certificate checks the mathematical statement against the supplied input. Source selection, transcription and interpretation remain subject to human review.
@@ -146,7 +146,7 @@ def record(directory, data, result, notes):
             outcome = "Accepted after review" if probe["passed"] else "Rejected"
             lines.append(f'- {inline(probe["reason"])} **{outcome}.**')
         lines.extend(["", "Replay checks the accepted path and the task inventory. Inspect earlier trials separately.",
-                      "", "```sh", f"python -m lighthouse replay {path}/problem.json {path}/results", "```"])
+                      "", "```sh", f"python -m marr replay {path}/problem.json {path}/results", "```"])
     if settings["backend"] == "study":
         require(usage["api_calls"] == 0 and usage["total_tokens"] == 0, "Unexpected program accounting")
         if mode != "research":
@@ -162,11 +162,11 @@ def record(directory, data, result, notes):
                           "run record. New searches may incur separate charges and return different records."])
         def source(role):
             script = programs.scripts[role]
-            link = script.name if script.parent == programs.directory else f"../../lighthouse/examples/{script.name}"
+            link = script.name if script.parent == programs.directory else f"../../marr/examples/{script.name}"
             return f"[{role.capitalize()}]({link})"
         lines.extend(["", " · ".join(map(source, programs.roles)), "",
                       "Inspect the programs and dependencies before recomputing in a new directory.", "",
-                      "```sh", f"python -m lighthouse study {path} {web_flag}"
+                      "```sh", f"python -m marr study {path} {web_flag}"
                       f'--max-hypotheses {settings["limits"]["max_hypotheses"]} '
                       f'--max-subagents {settings["limits"]["max_subagents"]} --out runs/{directory.name}', "```"])
     else:
@@ -191,8 +191,8 @@ def pull_request(directory, repo, revision):
         return body.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0].strip()
     root = result["root"]
     status = result["status"]
-    check = (f'python -m lighthouse replay problems/{directory.name}/problem.json problems/{directory.name}/results'
-             if status in ("conditional", "verified") else f"python -m lighthouse paper problems/{directory.name}")
+    check = (f'python -m marr replay problems/{directory.name}/problem.json problems/{directory.name}/results'
+             if status in ("conditional", "verified") else f"python -m marr paper problems/{directory.name}")
     return f"""## {inline(root['goal']['problem'])}
 
 **{result['mode'].capitalize()} · {status}**

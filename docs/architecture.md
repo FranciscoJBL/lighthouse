@@ -1,10 +1,10 @@
 # What a research certificate can establish
 
-Lighthouse technical report · Version 0.8.0 · December 2026
+MARR technical report · Version 0.9.0 · December 2026
 
 ## Abstract
 
-A successful computation can answer the wrong question. Lighthouse keeps the question, criterion, candidate answer and review decision as distinct records. Its central design choice is to freeze the criterion before construction and to test that criterion with an adversary. An independent verifier executes a certificate against the recorded input. A reviewer can still reject a mechanically valid answer. This report describes what a reader can reproduce, which judgments remain open and how a result reaches human review.
+A successful computation can answer the wrong question. MARR keeps the question, criterion, candidate answer and review decision as distinct records. Its central design choice is to freeze the criterion before construction and to test that criterion with an adversary. An independent verifier executes a certificate against the recorded input. A reviewer can still reject a mechanically valid answer. This report describes what a reader can reproduce, which judgments remain open and how a result reaches human review.
 
 ## Design principle
 
@@ -12,7 +12,7 @@ Prefer general rules from which useful behavior can emerge. Before requiring a n
 
 ## The unit of work
 
-Lighthouse takes a question, a success criterion and optional data. The same rule governs the root, each dependency and each attempt to discover a criterion. Start at step 0 with a hypothesis and an observation that could disprove it. Keep the question fixed while the approach changes.
+MARR takes a question, a success criterion and optional data. The same rule governs the root, each dependency and each attempt to discover a criterion. Start at step 0 with a hypothesis and an observation that could disprove it. Keep the question fixed while the approach changes.
 
 | Stage | Decision |
 | --- | --- |
@@ -82,13 +82,13 @@ Each study has an editorial report and a separate technical log. The manuscript 
 
 Chat invocations reserve capacity against a shared token allowance before dispatch. Settlement uses provider-reported input, cache and completion counts. Uncertain usage blocks new requests, and a missing price leaves the estimated charge unknown. Reservations assume a bounded message envelope and a provider that observes the requested output cap. A hard monetary ceiling requires provider-side enforcement. External research time and manuscript preparation remain outside the ledger.
 
-[Subscription runs](subscriptions.md) share the call tree and token ledger. One role at a time runs through a native Codex or Claude Code CLI. The engine reads account usage before and after each call, takes the largest window change per provider and sums those changes. This prevents double counting overlapping windows on a single plan. The user can opt into call and token limits alone. A quota observation can include concurrent work outside Lighthouse or lag behind actual usage. Thresholds stop subsequent dispatch and cannot interrupt work already billed. The ledger therefore reports observed percentage points separately from tokens and API charges.
+[Subscription runs](subscriptions.md) share the call tree and token ledger. One role at a time runs through a native Codex or Claude Code CLI. The engine reads account usage before and after each call, takes the largest window change per provider and sums those changes. This prevents double counting overlapping windows on a single plan. The user can opt into call and token limits alone. A quota observation can include concurrent work outside MARR or lag behind actual usage. Thresholds stop subsequent dispatch and cannot interrupt work already billed. The ledger therefore reports observed percentage points separately from tokens and API charges.
 
 Before starting a group of dependencies, the parent reserves its closing calls and each sibling's minimum. Chat and subscription runs also hold the known portions of closing request envelopes. A run can still stop if future input grows or additional work becomes necessary. Reservations expire when the group returns, including after an error. See [admission costs](coordination.md#b-delegate-only-the-surplus) for the calculation.
 
 ## An observed failure and recovery
 
-We exercised the orchestration logic on the [Santiago Metro coverage problem](https://github.com/FranciscoJBL/lighthouse/pull/2). A local hypothesis program proposed that choosing the station with the largest immediate gain, breaking ties in directory order, would reach the incidence lower bound. This procedure needed nine stations for double coverage. The fixed rule required a feasible selection at the lower bound of seven. A second construction attempt under the same hypothesis failed the same check.
+We exercised the orchestration logic on the [Santiago Metro coverage problem](https://github.com/FranciscoJBL/marr/pull/2). A local hypothesis program proposed that choosing the station with the largest immediate gain, breaking ties in directory order, would reach the incidence lower bound. This procedure needed nine stations for double coverage. The fixed rule required a feasible selection at the lower bound of seven. A second construction attempt under the same hypothesis failed the same check.
 
 The program used the failed size condition to select a different method. A dynamic program retained the shortest selection for each vector of capped line counts. It found four stations for single coverage and seven for double coverage. A separate program enumerated all 131,072 subsets of the 17 candidate stations. This run used eight local role calls and no model API tokens. Both trials retained their attachments.
 
@@ -98,7 +98,7 @@ In a repeat with the live viewer, one public literature search returned six reco
 
 ## Reading older studies
 
-Version 0.8 accepts new investigations through the hypothesis protocol only. Earlier certificates retain their original scope. Replaying an archive never adds a prediction to the historical record. For a fresh run on one of the three published inputs, [bundled hypothesis programs](../lighthouse/examples) select a prediction from the data. In the clock study, hours that occur exactly once every day in Santiago need not do so across every zone. The national classification passed verification and the narrower prediction failed its test. These are retrospective examples.
+Since version 0.8, all new investigations begin with a hypothesis. Earlier certificates retain their original scope. Replaying an archive never adds a prediction to the historical record. For a fresh run on one of the three published inputs, [bundled hypothesis programs](../marr/examples) select a prediction from the data. In the clock study, hours that occur exactly once every day in Santiago need not do so across every zone. The national classification passed verification and the narrower prediction failed its test. These are retrospective examples.
 
 ## Evaluation limits
 

@@ -1,4 +1,4 @@
-# How Lighthouse coordinates work
+# How MARR coordinates work
 
 A builder can try another approach, rely on an earlier result or solve a problem directly. The engine controls the evidence and the budget. It leaves the choice of method to the agents.
 
@@ -46,8 +46,8 @@ From a trusted checkout, inspect the local programs in `problems/census-coverage
 
 ```sh
 D=problems/census-coverage
-python -m lighthouse study "$D" --reuse "$D/results" --out runs/rechecked
-python -m lighthouse replay "$D/problem.json" runs/rechecked
+python -m marr study "$D" --reuse "$D/results" --out runs/rechecked
+python -m marr replay "$D/problem.json" runs/rechecked
 ```
 
 Repeat `--reuse RESULTS` to load more archives. Import replays the selected certificate paths using the installed kernel. It never executes the archived study programs. The separate `study` command runs programs from the selected study directory. A corrupt archive fails before dispatch. The first exact match supplies the witness. No private transcript, instructions, assumptions or claims of consensus travel with it.

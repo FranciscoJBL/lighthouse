@@ -8,10 +8,10 @@ import unittest
 
 from evaluation.analysis import MASKS, contrasts
 from evaluation.metro import BOUND, Metro, challenge, greedy, project
-from lighthouse.engine import Research
-from lighthouse.kernel import verify
-from lighthouse.replay import replay
-from lighthouse.study import Programs
+from marr.engine import Research
+from marr.kernel import verify
+from marr.replay import replay
+from marr.study import Programs
 
 
 DIRECTORY = Path(__file__).resolve().parents[1] / "problems" / "metro-interchanges"

@@ -9,11 +9,11 @@ import sys
 engine, inputs, destination, suite = sys.argv[1:]
 sys.path[:0] = [engine, str(Path(__file__).resolve().parent)]
 
-from lighthouse import __version__
-from lighthouse.engine import Research
-from lighthouse.replay import replay
-from lighthouse.study import Programs
-from lighthouse.tree import check_tree, entries
+from marr import __version__
+from marr.engine import Research
+from marr.replay import replay
+from marr.study import Programs
+from marr.tree import check_tree, entries
 from metro import Metro, project
 from analysis import BUDGETS, MASKS
 

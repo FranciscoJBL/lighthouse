@@ -50,8 +50,8 @@ Strict local-time classification with pytz checked 561,024 labels. It recovered 
 Run the following from a clean checkout of this branch. The first command replays the evidence. The second runs the research programs and needs a fresh destination. Review the code and any study dependencies before running it.
 
 ```sh
-python -m lighthouse replay problems/chile-clock-hours/problem.json problems/chile-clock-hours/results
-python -m lighthouse study problems/chile-clock-hours --out runs/chile-clock-hours
+python -m marr replay problems/chile-clock-hours/problem.json problems/chile-clock-hours/results
+python -m marr study problems/chile-clock-hours --out runs/chile-clock-hours
 ```
 
 The study used 3 local role invocations, zero model API calls and zero billed model tokens. This count excludes research design, writing and editorial work. The certificate checks the mathematical statement against the supplied input. Source selection, transcription and interpretation remain subject to human review.

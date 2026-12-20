@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>Lighthouse · Verification log</title><style>
+<title>MARR · Verification log</title><style>
 *{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#162f34;font:16px/1.55 system-ui,sans-serif}
 main{max-width:960px;padding:32px 25px 75px;margin:auto}header,footer,.metrics{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
 header,footer{border-bottom:1px solid #b9c9c6;padding:0 0 18px;align-items:center}
@@ -22,7 +22,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{text-align:left;bord
 td:first-child,td:nth-child(2){font:12px/1.5 monospace;color:#376863}footer{margin-top:35px;border:0}
 @media(max-width:540px){main{padding:20px 14px}.in{padding:0 8px 6px}summary{padding:12px 9px}.result{padding:16px}.metrics{gap:8px}.metrics strong{font-size:21px;overflow-wrap:anywhere}pre{padding:10px}}
 </style><main>
-<header><strong>LIGHTHOUSE</strong><small>VERIFICATION LOG</small><span class="badge ok">Verified</span></header>
+<header><strong>MARR</strong><small>VERIFICATION LOG</small><span class="badge ok">Verified</span></header>
 <h1>Which local whole hours occurred exactly once per day in each of four Chilean time zones from 2010 through 2025?</h1><p>List every qualifying hour and count missing and repeated labels for each zone, using the event extraction from IANA 2026f.</p>
 <div class="metrics"><div><strong>3 / 10</strong><span>Agent calls</span></div>
 <div><strong>0 / 0</strong><span>Subdivisions</span></div>
@@ -760,4 +760,4 @@ and all(islist(answer[&#x27;by_zone&#x27;][i]) and len(answer[&#x27;by_zone&#x27
   }
 }</pre></div></details>
 <details><summary>Event log · 14</summary><div class="in"><table><tr><td>1</td><td>R</td><td>start</td><td>Which local whole hours occurred exactly once per day in each of four Chilean time zones from 2010 through 2025?</td></tr><tr><td>2</td><td>R</td><td>contract</td><td>Contract pinned in input</td></tr><tr><td>3</td><td>R</td><td>agent</td><td>adversary · adversary.py</td></tr><tr><td>4</td><td>R</td><td>probe</td><td>Failed clause: all((any((h == v for v in answer[&#x27;hours&#x27;])) == all((e[2] != h for e in data[&#x27;events&#x27;])) for h in range(24)))</td></tr><tr><td>5</td><td>R</td><td>probe</td><td>Failed clause: all((any((h == v for v in answer[&#x27;hours&#x27;])) == all((e[2] != h for e in data[&#x27;events&#x27;])) for h in range(24)))</td></tr><tr><td>6</td><td>R</td><td>probe</td><td>Failed clause: all((any((h == v for v in answer[&#x27;hours&#x27;])) == all((e[2] != h for e in data[&#x27;events&#x27;])) for h in range(24)))</td></tr><tr><td>7</td><td>R</td><td>audit</td><td>No confirmed false positive in this round</td></tr><tr><td>8</td><td>R</td><td>plan</td><td>Single pinned study with independent programs</td></tr><tr><td>9</td><td>R</td><td>agent</td><td>builder · builder.py</td></tr><tr><td>10</td><td>R</td><td>compile</td><td>Certificate compiled</td></tr><tr><td>11</td><td>R</td><td>verify</td><td>Valid certificate</td></tr><tr><td>12</td><td>R</td><td>agent</td><td>reviewer · reviewer.py</td></tr><tr><td>13</td><td>R</td><td>review</td><td>Strict local-time classification with pytz checked 561,024 labels. It recovered 100 exceptions. Exact agreement with the recorded events and answer: True.</td></tr><tr><td>14</td><td>R</td><td>finish</td><td>Certificate passed verification and independent review</td></tr></table></div></details>
-<footer><span>LIGHTHOUSE 0.3</span><span>Independent study programs</span></footer></main></html>
+<footer><span>MARR · Archive 0.3</span><span>Independent study programs</span></footer></main></html>

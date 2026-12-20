@@ -77,7 +77,7 @@ class Discovery:
         return self.used
 
     def fetch(self, query, number):
-        headers = {"Accept": "application/json", "User-Agent": f"Lighthouse-Research/{__version__}"}
+        headers = {"Accept": "application/json", "User-Agent": f"MARR/{__version__}"}
         if self.provider == "crossref":
             base = "https://api.crossref.org/works"
             args = {"query.bibliographic": query, "rows": 6}

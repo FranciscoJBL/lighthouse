@@ -8,13 +8,13 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from lighthouse.config import Exhausted, config
-from lighthouse.engine import Research
-from lighthouse.kernel import Invalid
-from lighthouse.meter import Ledger
-from lighthouse.onboarding import install_skill, resource
-from lighthouse.plans import Plan, command, decode, tokens
-from lighthouse.quota import Allowance, claude_windows, codex_windows, read_claude, save_claude, window
+from marr.config import Exhausted, config
+from marr.engine import Research
+from marr.kernel import Invalid
+from marr.meter import Ledger
+from marr.onboarding import install_skill, resource
+from marr.plans import Plan, command, decode, tokens
+from marr.quota import Allowance, claude_windows, codex_windows, read_claude, save_claude, window
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = {"backend": "plan", "models": ["codex", "claude"], "roles": {"reviewer": "claude"},
@@ -147,6 +147,9 @@ class FirstRun(unittest.TestCase):
             paths = [Path(p) for p in install_skill(folder)["workspace_skills"]]
             install_skill(folder)
             self.assertEqual(paths[0].read_bytes(), paths[1].read_bytes())
+            self.assertIn("name: marr\n", paths[0].read_text(encoding="utf-8"))
+            self.assertEqual([p.relative_to(folder).as_posix() for p in paths],
+                             [".agents/skills/marr/SKILL.md", ".claude/skills/marr/SKILL.md"])
             for path in paths:
                 self.assertEqual(path.read_bytes(), (ROOT / path.relative_to(folder)).read_bytes())
             paths[1].write_text("local edit")
@@ -157,10 +160,13 @@ class FirstRun(unittest.TestCase):
     def test_demo_replays_real_census_and_keeps_the_input(self):
         with TemporaryDirectory() as folder:
             run = Path(folder) / "proof"
-            proc = subprocess.run([sys.executable, "-m", "lighthouse", "demo", "--quiet", "--out", run],
+            proc = subprocess.run([sys.executable, "-m", "marr", "demo", "--quiet", "--out", run],
                                   check=True, cwd=ROOT, capture_output=True)
             result = json.loads(proc.stdout)
             self.assertTrue(result["replayed"])
+            self.assertEqual(Path(result["monitor"]), run / ".marr/monitor.html")
+            for field in ("report", "monitor"):
+                self.assertIn("<title>MARR · ", Path(result[field]).read_text(encoding="utf-8"))
             self.assertTrue(result["hypothesis"])
             self.assertEqual(result["claims"]["hypothesis"], "test_passed")
             self.assertEqual(result["usage"]["total_tokens"], 0)
@@ -179,7 +185,7 @@ class FirstRun(unittest.TestCase):
                 (["run", study / "problem.json", "--mode", "research", "--config", config_file],
                  b"Only research runs are supported"),
             ]:
-                proc = subprocess.run([sys.executable, "-m", "lighthouse", *args, "--out", output],
+                proc = subprocess.run([sys.executable, "-m", "marr", *args, "--out", output],
                                       input=b"", cwd=ROOT, capture_output=True)
                 self.assertNotEqual(proc.returncode, 0)
                 self.assertIn(message, proc.stderr)
@@ -187,7 +193,7 @@ class FirstRun(unittest.TestCase):
 
     def test_noninteractive_budget_is_required(self):
         for provider in ("claude", "codex"):
-            proc = subprocess.run([sys.executable, "-m", "lighthouse", "run", "--goal", "Inspect admission",
+            proc = subprocess.run([sys.executable, "-m", "marr", "run", "--goal", "Inspect admission",
                                    "--success", "No role dispatch", "--provider", provider],
                                   input=b"", cwd=ROOT, capture_output=True)
             self.assertEqual(proc.returncode, 6)

@@ -1,4 +1,4 @@
-# Contributing to Lighthouse
+# Contributing to MARR
 
 A submission answers one research question. A person takes responsibility for the claim and a different person decides whether to merge it. Code, documentation, PRs and manuscripts are written in English.
 
@@ -22,9 +22,9 @@ Work from the repository root. [Codex](https://developers.openai.com/codex/guide
 
 A useful first request is “Read AGENTS.md and CONTRIBUTING.md. Inspect the source of my question. Propose a falsifiable test, a separate review method and a spending limit. Flag any missing permission or evidence before running anything.”
 
-The checkout includes a project skill in both supported discovery paths. Codex and Gemini CLI read `.agents/skills/lighthouse`. Claude Code reads `.claude/skills/lighthouse`. Keep both SKILL.md files identical. A contributor in another project can install the same workflow with `lighthouse skill --install .`.
+The checkout includes a project skill in both supported discovery paths. Codex and Gemini CLI read `.agents/skills/marr`. Claude Code reads `.claude/skills/marr`. Keep both SKILL.md files identical. A contributor in another project can install the same workflow with `marr skill --install .`.
 
-A coding assistant can write or audit programs using its own session. That session is outside Lighthouse accounting. Local Python studies need no model account. The engine can separately use an approved API or an explicit [subscription budget](docs/subscriptions.md). Keep keys, absolute account readings and private traces out of the repository. Disclose other activity that may have affected reported consumption.
+A coding assistant can write or audit programs using its own session. That session is outside MARR accounting. Local Python studies need no model account. The engine can separately use an approved API or an explicit [subscription budget](docs/subscriptions.md). Keep keys, absolute account readings and private traces out of the repository. Disclose other activity that may have affected reported consumption.
 
 ## Branch and input
 
@@ -46,40 +46,40 @@ Write `problem.json` with `problem`, `success`, optional `data` and an optional 
 **Local programs.** Supply a fixed rule and separate `hypothesizer.py`, `adversary.py`, `builder.py` and `reviewer.py` programs. Define the prediction and what could disprove it at step 0. Use a different algorithm for review. See the [role and file protocol](docs/protocol.md). Review all code and dependencies before running it.
 
 ```sh
-python -m lighthouse study "$D" --out "$D/results"
+python -m marr study "$D" --out "$D/results"
 ```
 
 **Model-driven investigation.** Select an approved provider, model allowlist and limits in a private configuration file. This path can delegate subcases and search for executable rules.
 
 ```sh
-python -m lighthouse run "$D/problem.json" --config "$CONFIG" --out "$D/results"
+python -m marr run "$D/problem.json" --config "$CONFIG" --out "$D/results"
 ```
 
-Use a fresh output directory for each run. Inspect the exit status before continuing. For verified or conditional results, run `python -m lighthouse replay "$D/problem.json" "$D/results"`. A conditional result needs inspection of the rule before a separate pinned run. Include a concrete adversarial check in any successful submission. For an unresolved result, document the stopping condition. Operational errors must be corrected before submission.
+Use a fresh output directory for each run. Inspect the exit status before continuing. For verified or conditional results, run `python -m marr replay "$D/problem.json" "$D/results"`. A conditional result needs inspection of the rule before a separate pinned run. Include a concrete adversarial check in any successful submission. For an unresolved result, document the stopping condition. Operational errors must be corrected before submission.
 
 ## Prepare the manuscript and human review
 
 Disclose imported archives and counterexamples, decisions on disputed cases and any reuse. Check the source of each transferred witness and review the regression inventory before publishing. State which predictions were tested separately and which claims remain assumptions.
 
-Inspect the [task tree and conversation history](docs/observability.md) locally. Keep `.lighthouse/` out of the PR. Check `tree.json`, the task reports and any excerpts for sensitive material. For a claim of prior consensus, inspect both sources, their independence, the scope of the claim and the review rationale. Disclose web queries and external costs in aggregate.
+Inspect the [task tree and conversation history](docs/observability.md) locally. Keep `.marr/` and older private traces out of the PR. Check `tree.json`, the task reports and any excerpts for sensitive material. For a claim of prior consensus, inspect both sources, their independence, the scope of the claim and the review rationale. Disclose web queries and external costs in aggregate.
 
 Write `analysis.md` with a title and level-two headings `Abstract`, `Method`, `Results`, `Limitations` and `Sources`. Include the practical implication, testable prediction, negative evidence and scope. Explain what the certificate covers and what needs a fresh calculation. Disclose any local assistant or model use outside the ledger. Inspect every generated attachment. Files excluded by Git ignore rules need particular scrutiny. Never force-add sensitive evidence.
 
 ```sh
-python -m lighthouse paper "$D" --out "$D/REPORT.md"
+python -m marr paper "$D" --out "$D/REPORT.md"
 git add -- "$D"
 git diff --cached --stat
 git commit -m "$TITLE"
-python -m lighthouse.submission --base origin/main
+python -m marr.submission --base origin/main
 BODY=$(mktemp)
-python -m lighthouse pr "$D" --repo "$HEAD_REPO" > "$BODY"
+python -m marr pr "$D" --repo "$HEAD_REPO" > "$BODY"
 ```
 
 Read the generated PR body, add a specific question and check all links against the commit you will push. Rebuild stale reports and regenerate the PR body after changing the revision. A long submission can link the complete index from the PR. The local check inspects the branch, scope, committed evidence and manuscript. It cannot grant peer approval or enforce GitHub branch protection.
 
 ```sh
 git push --set-upstream origin "research/$SLUG"
-gh pr create --repo FranciscoJBL/lighthouse --base main --title "$TITLE" --body-file "$BODY"
+gh pr create --repo FranciscoJBL/marr --base main --title "$TITLE" --body-file "$BODY"
 ```
 
 For a fork, specify `--head YOUR_ACCOUNT:BRANCH` in the PR command. Send the report to the requester. Leave the PR open for a human reviewer and do not enable automatic merging.

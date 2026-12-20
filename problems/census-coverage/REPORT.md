@@ -53,8 +53,8 @@ Enumeration covered 65,536 regional subsets. It found 1 qualifying pair(s) and m
 Run the following from a clean checkout of this branch. The first command replays the evidence. The second runs the research programs and needs a fresh destination. Review the code and any study dependencies before running it.
 
 ```sh
-python -m lighthouse replay problems/census-coverage/problem.json problems/census-coverage/results
-python -m lighthouse study problems/census-coverage --out runs/census-coverage
+python -m marr replay problems/census-coverage/problem.json problems/census-coverage/results
+python -m marr study problems/census-coverage --out runs/census-coverage
 ```
 
 The study used 3 local role invocations, zero model API calls and zero billed model tokens. This count excludes research design, writing and editorial work. The certificate checks the mathematical statement against the supplied input. Source selection, transcription and interpretation remain subject to human review.

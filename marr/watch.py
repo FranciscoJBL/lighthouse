@@ -6,7 +6,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .observe import PRIVATE
+from .observe import LEGACY_PRIVATE, PRIVATE
 
 
 def page(raw=None):
@@ -76,7 +76,11 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     def __init__(self, directory, port=0):
         super().__init__(("127.0.0.1", port), Handler)
-        self.source = Path(directory).resolve() / PRIVATE / "trace.jsonl"
+        root = Path(directory).resolve()
+        self.source = root / PRIVATE / "trace.jsonl"
+        legacy = root / LEGACY_PRIVATE / "trace.jsonl"
+        if not self.source.parent.exists() and legacy.is_file():
+            self.source = legacy
         self.prefix = "/" + secrets.token_urlsafe(20) + "/"
         self.url = f"http://127.0.0.1:{self.server_port}{self.prefix}"
 
