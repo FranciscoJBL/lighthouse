@@ -7,8 +7,9 @@ from pathlib import Path
 
 from .artifacts import MAX_FILE, MAX_RUN, relative
 from .config import MODES, Limits
+from .coordination import check_link, claims
 from .engine import normalized, trial_id
-from .kernel import require
+from .kernel import encode, require
 from .proof import digest, proof_path
 
 
@@ -45,6 +46,7 @@ def outcome_text(node):
 
 
 def mini(node, folder, status):
+    status = node.get("claims", {}).get("solution", status)
     body = [f'# {node["id"]} · {inline(node["goal"]["problem"])}', "",
             f'**Outcome** · {status}', "", outcome_text(node), "",
             "## Success criterion", "", inline(node["goal"]["success"])]
@@ -59,6 +61,24 @@ def mini(node, folder, status):
                      "", inline(entry["reason"]), ""])
         for source in entry["references"]:
             body.append(f'- {inline(source["authority"])} · {inline(source["title"])} · {inline(source["url"])}')
+    if "claims" in node:
+        scope = node["claims"]
+        body.extend(["", "## Scope of evidence", "", f'- Solution · {inline(scope["solution"])}'])
+        if "hypothesis" in scope:
+            body.append(f'- Hypothesis · {inline(scope["hypothesis"])} on the selected answer')
+            if "check" in node:
+                body.append("- Prediction check · " + inline(node["check"]))
+        for a in scope["assumptions"]:
+            body.append(f'- Assumption from {inline(a["sender"])} · {inline(a["claim"])}')
+        if "reuse" in node:
+            link = node["reuse"]
+            body.extend(["", "## Reused certificate", "",
+                         f'Witness from {inline(link["run"])} / {inline(link["node"])}. '
+                         f'Proof digest {inline(link["proof"])}. Checked and reviewed again here.'])
+        for label, key in (("Offered", "alternatives"), ("Selected", "strategies")):
+            for row in node.get(key, []):
+                body.append(f'- {label} · {inline(row["sender"])} · {inline(row["strategy"])} '
+                            f'· Test · {inline(row["test"])}')
     if "answer" in node:
         answer = json.dumps(node["answer"], ensure_ascii=False, indent=2)
         body.extend(["", "## Answer", "", "    " + answer.replace("\n", "\n    ")])
@@ -98,6 +118,7 @@ def task_index(result, prefix="results/"):
         pad = "  " * depth
         link = prefix + folder + "/"
         state = result["status"] if not depth else node["status"]
+        state = node.get("claims", {}).get("solution", state)
         title = inline(node.get("hypothesis", node["goal"]["problem"]) if label == "Earlier trial"
                        else node["goal"]["problem"])
         lines.append(f'{pad}- [{label} {node["id"]}]({link}REPORT.md) · {state} · `{folder}/` · {title[:130]}')
@@ -107,6 +128,9 @@ def task_index(result, prefix="results/"):
 
 
 def write_tree(result, directory, files):
+    if result["version"] == 4:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "regressions.json").write_text(encode(result["regressions"]), encoding="utf-8")
     for folder, _, node, depth in entries(result["root"]):
         path = directory / folder
         path.mkdir(parents=True, exist_ok=False)
@@ -155,6 +179,19 @@ def check_tree(result, directory):
     """Check the complete task inventory, including files from rejected proposals."""
     validate_history(result)
     directory = Path(directory)
+    if result["version"] == 4:
+        regressions = directory / "regressions.json"
+        require(not regressions.is_symlink() and regressions.is_file()
+                and regressions.read_text(encoding="utf-8") == encode(result["regressions"]),
+                "Missing or altered regression inventory")
+        sources = {n["id"]: n for _, _, n, _ in entries(result["root"])}
+        for node in sources.values():
+            require(node["claims"] == claims(node), "Claim scope changed")
+            for attempt in node["attempts"]:
+                if "reuse" in attempt:
+                    check_link(node, attempt, sources, result["imports"])
+            if node["status"] == "verified":
+                require(node.get("reuse") == node["attempts"][-1].get("reuse"), "Reuse record changed")
     root = directory / "tasks"
     require(not (directory / "proofs").is_symlink(), "Linked proof directory")
     require(root.is_dir() and not root.is_symlink(), "Missing or linked task tree")

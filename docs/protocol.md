@@ -21,6 +21,14 @@ The [chat protocol](../lighthouse/chat.py) adds a director and planner. The dire
 
 Python callers can implement `ask(role, model, context)` and use `Research(settings, agents=provider, output=path)`. The default for custom accounting is unknown. Declare `offline = True` only for strictly local computation. An adapter must enforce its own provider limits. See [the engine](../lighthouse/engine.py) for the call boundary.
 
+## Coordination fields
+
+- A planner receives `delegation` with `finish`, `per_child`, `affordable` and `parent_tokens`. This is a limit on delegation at planning time. The engine rechecks actual capacity before dispatch.
+- A final reply from any role can include `alternative` with two nonempty strings, `strategy` and `test` (up to 1,024 characters each). A subsequent builder repair or hypothesis call can receive `strategy` with the same fields plus `sender` and `trial`. Each proposal is delivered at most once within its task.
+- Any final reply can include `assumptions`, a list of up to eight nonempty strings of at most 1,024 characters each.
+- At level zero a hypothesis reply can add `check`, a separate predicate string over `answer` and `data`. The engine evaluates it only on an accepted witness. Keep the ordinary `hypothesis` and `test` fields even when supplying a check.
+- A version 4 run records per-trial `claims`, archive fingerprints in `imports` and a `reuse` reference for each successful reuse. See [coordination](coordination.md) for the trust boundary and flags.
+
 ## Messages and prior evidence
 
 An allowed sender can add `messages` to a final response. The orchestrator delivers those notes through `inbox` within the same trial. No direct message may reach the adversary or reviewer. Each request also records the structured fields transferred from other roles.
@@ -41,6 +49,7 @@ Paths below are relative to `problems/<slug>/results/`. Each task can recursivel
 | --- | --- |
 | `report.json`, `events.jsonl`, `report.html` | Run record, chronological events and offline log. |
 | `tree.json` | Current task and hypothesis state, including prior evidence when available. |
+| `regressions.json` | Target-scoped negative cases, including the candidate, judgment and fingerprint. Inspect before import or publication. |
 | `.lighthouse/` | Private message journal and interactive replay. Excluded from submissions. |
 | `proofs/` | Compiled certificates with distinct task and attempt identifiers. |
 | `tasks/REPORT.md` | Central problem, criterion, outcome and links to child reports. |

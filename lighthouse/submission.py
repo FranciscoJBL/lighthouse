@@ -22,7 +22,7 @@ def check(base):
     require(changed and all(f.startswith(folder.as_posix() + "/") for f in changed),
             "A research PR must contain exactly one study directory")
     result = json.loads((folder / "results/report.json").read_text(encoding="utf-8"))
-    if result["version"] == 3:
+    if result["version"] in (3, 4):
         require(result["mode"] == branch.partition("/")[0], "Branch must match the run mode")
         tracked = set(git("ls-files", "--", folder.as_posix()).splitlines())
         require(not any(".lighthouse" in Path(f).parts for f in tracked), "Private trace must stay local")

@@ -1,5 +1,6 @@
 """Per-run usage ledger. Reserve and settle on the event loop, outside worker threads."""
 
+from contextlib import contextmanager
 from decimal import Decimal
 
 from .config import Exhausted
@@ -13,17 +14,35 @@ class Ledger:
     def __init__(self, cfg):
         self.limit = cfg["limits"]["max_tokens"]
         self.prices = cfg["prices"]
-        self.reserved = self.spent = self.uncertain = 0
+        self.held = self.reserved = self.spent = self.uncertain = 0
         self.blocked = False
         self.calls = []
 
-    def reserve(self, body):
+    @staticmethod
+    def envelope(body):
         # Admission bound for byte-level tokenizers with a bounded message envelope.
         from .kernel import encode
         prompt = len(encode(body).encode("utf-8")) + 256
         output = body["max_completion_tokens"]
+        return prompt, output
+
+    def available(self):
+        return self.limit - self.spent - self.reserved - self.held
+
+    @contextmanager
+    def protect(self, amount):
+        if amount > self.available():
+            raise Exhausted("Token allowance cannot cover the parent's closing calls")
+        self.held += amount
+        try:
+            yield
+        finally:
+            self.held -= amount
+
+    def reserve(self, body):
+        prompt, output = self.envelope(body)
         amount = prompt + output
-        if self.blocked or self.spent + self.reserved + amount > self.limit:
+        if self.blocked or amount > self.available():
             raise Exhausted("Token budget cannot cover another request")
         self.reserved += amount
         return prompt, output

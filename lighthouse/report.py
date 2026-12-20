@@ -36,6 +36,10 @@ def branch(n):
     if "hypothesis" in n:
         parts.append("<p><strong>Hypothesis</strong> " + e(n["hypothesis"])
                      + "</p><p><strong>Test</strong> " + e(n["test"]) + "</p>")
+    for key, name in (("claims", "Scope of evidence"), ("reuse", "Rechecked witness"),
+                      ("alternatives", "Proposed alternatives"), ("strategies", "Selected strategies")):
+        if key in n:
+            parts.append(block(name, code(n[key]), key == "claims"))
     for entry in n.get("evidence", []):
         parts.append(block("Prior evidence · " + e(entry["score"]) + "/3", code(entry)))
     for earlier in n.get("prior", []):
@@ -68,7 +72,7 @@ def branch(n):
         parts.append("".join(items))
     if n["status"] != "verified":
         parts.append("<p>" + e(n["reason"]) + "</p>")
-    tag = '<span class="badge ok">Contract satisfied</span>' if n["status"] == "verified" else badge(n["status"])
+    tag = badge(n["claims"]["solution"]) if "claims" in n else badge(n["status"])
     title = f'<b>{e(n["id"])}</b> {e(n["goal"]["problem"])} {tag}'
     return block(title, "".join(parts), n["id"] == "R")
 
@@ -159,4 +163,4 @@ def html_report(r):
 {branch(n)}<h2>Reproducibility</h2>
 {block("Original problem",code(n["goal"]))}{block("Models and budgets",code(r["settings"]))}
 {block("Event log · "+str(len(r["events"])), "<table>"+rows+"</table>")}
-<footer><span>LIGHTHOUSE 0.5</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""
+<footer><span>LIGHTHOUSE 0.6</span><span>{e(r["mode"])} · {mode}</span></footer></main></html>"""

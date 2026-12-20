@@ -6,6 +6,20 @@ Lighthouse builds verifiable deliverables and investigates questions through suc
 
 [Architecture](docs/architecture.md) · [Live monitor](docs/observability.md) · [Submit a study](CONTRIBUTING.md) · [Research proposals](https://github.com/FranciscoJBL/lighthouse/pulls?q=is%3Apr+is%3Aopen) · [Accepted studies](problems/README.md)
 
+## How agents coordinate
+
+Lighthouse favors [simple rules that leave room for different strategies](docs/coordination.md). A confirmed counterexample challenges later criteria. A parent protects its closing budget before delegating. Agents can suggest a competing method for an existing retry. Matching tasks share verified witnesses, with a fresh check and review at each use. A certificate applies to the encoded solution. The report gives predictions, prior literature and assumptions their own evidence.
+
+To try reuse without a model, inspect the census programs in this checkout, then run the following from the repository root with a fresh destination.
+
+```sh
+D=problems/census-coverage
+python -m lighthouse study "$D" --reuse "$D/results" --out runs/rechecked
+python -m lighthouse replay "$D/problem.json" runs/rechecked
+```
+
+Inspect `usage.reused`, the source reference in `tree.json` and the local monitor. See [importing and disputing regressions](docs/coordination.md#a-a-confirmed-error-becomes-a-regression-test) before carrying a judgment across runs.
+
 ## Choose a mode
 
 | Mode | Starting point | When a solution fails |

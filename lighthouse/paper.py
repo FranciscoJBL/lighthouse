@@ -24,7 +24,7 @@ def manuscript(directory):
     for section in ("Abstract", "Method", "Results", "Limitations", "Sources"):
         require(f"\n## {section}\n" in notes, f"Missing editorial section {section}")
     result = json.loads(read(src / "report.json"))
-    if result["version"] == 3:
+    if result["version"] in (3, 4):
         return record(directory, data, result, notes)
     # Preserve byte-for-byte manuscript support for v0.3 submissions.
     receipt = replay(data, src)
@@ -83,7 +83,8 @@ def usage_text(usage):
         return str(x) if x is not None else "unknown"
     web = (f"{value('web_searches')} searches via {value('web_provider')}. "
            if usage.get("web_provider") else "")
-    return (web + f"{value('subagents')} role calls · {value('api_calls')} model API calls · "
+    reuse = f"{value('reused')} reused certificates. " if "reused" in usage else ""
+    return (web + reuse + f"{value('subagents')} role calls · {value('api_calls')} model API calls · "
             f"{value('total_tokens')} tokens · estimated USD {value('cost_usd')}. "
             "External tools, subscriptions and editorial work are outside the ledger.")
 
@@ -115,6 +116,13 @@ def record(directory, data, result, notes):
             lines.append(f'- **{n["id"]}** · {inline(n.get("hypothesis", "No proposal"))} '
                          f'({n["status"]}) — {outcome_text(n)}')
         lines.extend(["", "Failure to solve the task does not by itself refute the proposed hypothesis."])
+        if "claims" in root:
+            lines.extend(["", "Prediction check on the selected witness · " +
+                          inline(root["claims"].get("hypothesis", "untested")) +
+                          ". A task certificate alone cannot establish the hypothesis."])
+    if usage.get("reused"):
+        lines.extend(["", "This run rechecked existing witnesses. See each task report for its source. "
+                      "Omit archive imports to request fresh construction."])
     lines.extend(["", "## Task reports and artifacts", "", task_index(result),
                   "", "## Evidence and reproduction", "", usage_text(usage), "",
                   "[Input](problem.json) · [Run record](results/report.json) · [Events](results/events.jsonl)",
@@ -157,7 +165,7 @@ def pull_request(directory, repo, revision):
     body = manuscript(directory)
     require(read(directory / "REPORT.md") == body, "Regenerate REPORT.md before requesting review")
     result = json.loads(read(directory / "results/report.json"))
-    require(result["version"] == 3, "Recompute legacy runs before requesting a task tree")
+    require(result["version"] in (3, 4), "Recompute legacy runs before requesting a task tree")
     prefix = f"https://github.com/{repo}/blob/{revision}/problems/{directory.name}/"
     def section(name):
         return body.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0].strip()

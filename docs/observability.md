@@ -8,19 +8,23 @@ Start the read-only viewer in one terminal. It can wait for a directory that doe
 python -m lighthouse watch runs/current
 ```
 
-Open the private loopback URL that is printed. In another terminal, start a run with a fresh destination. Replace `SLUG` with an actual checked-out study.
+Open the private loopback URL that is printed. Inspect the local programs in the included census study. In another terminal, start a run with a fresh destination.
 
 ```sh
-python -m lighthouse study problems/SLUG --mode research --out runs/current
+python -m lighthouse study problems/census-coverage --mode build --out runs/current
 ```
 
 For model-driven work use `python -m lighthouse run problem.json --config provider.json --mode research --out runs/current`. Both paths record a monitor automatically. The local server sends ordered updates with Server-Sent Events and supports reconnection. It exposes the monitor and its stream only. Stop it with Ctrl+C. A second run needs a different destination.
 
 After completion open `runs/current/.lighthouse/monitor.html` directly. The file has no network dependencies. Use the time slider, playback speed and Latest to inspect an earlier decision or return to the latest event. Short transitions are stretched during playback so that a fast local computation is legible. Timestamps and the elapsed counter retain the measured time. Switch to List to read a deep tree or a small screen. Drag the map to pan, and use the zoom controls to inspect branches.
 
+Use `--mode research` with a study that also provides `hypothesizer.py`. To exercise archive reuse, add `--reuse problems/census-coverage/results` to the build command.
+
 ## What the reader sees
 
-A task owns its hypothesis rows. Numbered dependencies and formalization tasks point to the hypothesis that created them. A task can remain in progress while one of its hypotheses has already failed. Select a task or hypothesis to see its goal, current phase, test, evidence, diagnostics, answer and related messages. A star describes the task outcome under that trial's criterion. It does not prove a broader scientific hypothesis.
+A task owns its hypothesis rows. Numbered dependencies and formalization tasks point to the hypothesis that created them. Select a card to see its evidence, assumptions, budget, proposals, diagnostics and related messages. A purple dotted line identifies a reused witness. Use **Inspect source task** to follow a local link. For an imported certificate, inspect the source run and proof digests.
+
+Hypothesis rows show **Untested**, **Test passed**, **Test failed** or **Inconclusive** when a trial ends. Select one to compare its prediction with the separate task outcome. Only a task can display a verification star.
 
 | State | Meaning |
 | --- | --- |
@@ -40,6 +44,7 @@ Traffic is grouped by directed role pair. Select a route to read all matching re
 | --- | --- |
 | Orchestration | One request per admitted invocation, followed by a reply or an error. A rejected protocol reply may also have an error. |
 | Handoffs | Structured fields carried in an existing request from another role, including hypotheses, criteria, answers and dependency results. |
+| Strategy and certificate transfers | Included under Handoffs. The producer can be a prior trial or a certificate. A strategy can cross trials only within its own task. |
 | Direct notes | Explicit notes delivered to the next matching role within the same trial. |
 | Web search | A submitted query and its results, including failed searches. |
 

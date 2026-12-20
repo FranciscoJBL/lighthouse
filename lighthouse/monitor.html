@@ -39,6 +39,11 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;padding:2
 .card.selected{outline:1px solid var(--accent)}
 .state,.card,.proposal,.outlineItem{--accent:#536c7b;--tint:#edf2f6;--ring:#c4d2db}
 .verified,.known{--accent:#07815e;--tint:#e3f7ee;--ring:#8ccfb7}
+.test_passed{--accent:#125c78;--tint:#e4f3fa;--ring:#afd8e9}
+.test_failed{--accent:#a04419;--tint:#fff0df;--ring:#e4bb75}
+#edges .reuse{stroke:#8057aa;stroke-dasharray:5 4;stroke-width:2}
+.reuseLabel{display:block;margin:0 14px 10px;padding:4px 8px;border-radius:6px;background:#f4edff;font-size:11px;color:#714593;font-weight:650}
+.proposal .icon{color:var(--accent)}
 .running{--accent:#1b68d0;--tint:#e7f1ff;--ring:#93bdf1}
 .unverifiable{--accent:#bf3545;--tint:#ffeaee;--ring:#f097a0}
 .failed,.conditional,.exhausted,.error{--accent:#a06007;--tint:#fff2d8;--ring:#e4bb75}
@@ -166,6 +171,8 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.datase
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const title=s=>s.charAt(0).toUpperCase()+s.slice(1)
 const definitions={known:['Known','check'],verified:['Verified','star'],running:['In progress','dot'],unverifiable:['Unverifiable','x'],conditional:['Conditional','clock'],exhausted:['Limit reached','clock'],error:['Error','x'],failed:['Unsuccessful','clock']}
+Object.assign(definitions,{untested:['Untested','clock'],test_passed:['Test passed','check'],test_failed:['Test failed','x'],inconclusive:['Inconclusive','clock']})
+paths.certificate=paths.check
 const badge=s=>'<span class="state '+s+'">'+icon(definitions[s][1])+'<em style="font-style:normal">'+definitions[s][0]+'</em></span>'
 $('legend').innerHTML=['known','verified','running','unverifiable'].map(s=>badge(s)).join('')
 const colors={web:['#0f6994','#def1fa'],orchestrator:['#37677e','#e7f1f6'],hypothesizer:['#9a5815','#fff0d3'],director:['#5e50bd','#eeeafe'],planner:['#1f6ad3','#e4efff'],builder:['#06766f','#ddf5ef'],adversary:['#b54756','#fce8ec'],reviewer:['#7c49ae','#f0e7fc']}
@@ -263,12 +270,12 @@ function drawTree(){
  if(key===graphKey)return
  graphKey=key
  const {children,hypos}=group()
- const gap=30,levels=[],active=new Set()
+ const gap=30,levels=[],active=new Set(),positions=new Map()
  function arrange(n){
   const content=hypos[n.id]||[],sub=(children[n.id]||[]).map(arrange)
   const cardW=n.id==='R'?334:286
   const w=Math.max(cardW,sub.reduce((s,c)=>s+c.w+gap,0)-gap)
-  const height=content.length*41+107
+  const height=content.length*41+107+(n.reuse?20:0)
   levels[n.depth]=Math.max(levels[n.depth]||0,height)
   return {n,w,height,content,sub,cardW}
  }
@@ -283,7 +290,10 @@ function drawTree(){
   el.style.transform='translate('+(cx-cardW/2)+'px,'+y+'px)'
   el.style.width=cardW+'px'
   const inner='<button data-node="'+n.id+'" class="node" title="'+esc(n.problem)+'"><span class="row"><span class="glyph">'+icon(n.id==='R'?'root':n.kind)+'</span><span class="code grow">'+label(n)+'</span>'+badge(n.status)+'</span><span class="nodeTitle">'+esc(n.problem)+'</span></button>'+
-     content.map(a=>'<button data-node="'+a.id+'" class="proposal '+a.status+'" title="'+esc(textFor(a))+'">'+icon(definitions[a.status][1])+'<b>H'+a.number+'</b><span class="grow">'+esc(textFor(a))+'</span>'+icon('chev')+'</button>').join('')
+     (n.reuse?'<button class="reuseLabel" data-node="'+n.id+'">Rechecked · '+esc(n.reuse.run==='current'?n.reuse.node:'archive')+'</button>':'')+
+     content.map(a=>'<button data-node="'+a.id+'" class="proposal '+a.status+'" title="'+esc(definitions[a.status][0]+' · '+textFor(a))+'">'+icon(definitions[a.status][1])+'<b>H'+a.number+'</b><span class="grow">'+esc(textFor(a))+'</span>'+icon('chev')+'</button>').join('')
+  positions.set(n.id,{x:cx,y})
+  for(const trial of content)positions.set(trial.id,{x:cx,y})
   if(el.dataset.cache!==inner){el.innerHTML=inner;el.dataset.cache=inner}
   const actual=el.offsetHeight
   const next=y+levels[n.depth]+43
@@ -299,6 +309,11 @@ function drawTree(){
  }
  graphH=graphW=0
  if(nodes.R){const root=arrange(nodes.R);graphW=root.w;place(root,0,0)}
+ for(const n of Object.values(nodes)){
+  if(n.kind==='hypothesis'||n.reuse?.run!=='current')continue
+  const a=positions.get(n.reuse.node),b=positions.get(n.id)
+  if(a&&b)lines+='<path class="reuse" d="M'+a.x+' '+a.y+' C'+a.x+' '+(a.y-28)+' '+b.x+' '+(b.y-28)+' '+b.x+' '+b.y+'"/>'
+ }
  document.querySelectorAll('.card').forEach(c=>{if(!active.has(c.id))c.remove()})
  if($('edges').dataset.paths!==lines){$('edges').innerHTML=lines;$('edges').dataset.paths=lines}
  if(!manual)fit()
@@ -409,7 +424,12 @@ function inspect(){
    const parent=nodes[n.parent]
    html='<div class="row wide">'+badge(n.status)+'<small>Level '+n.depth+' · '+esc(n.phase)+'</small></div><h3>'+esc(textFor(n))+'</h3>'+
      property('Success criterion',n.success||parent?.success)+property('Current phase',n.status==='running'?n.phase:null)+property('Dependency',n.why)+property('Falsification test',n.test)+
-     evidence(n.known_solution||n.evidence)+property('Latest diagnostic',n.diagnostic)+property('Outcome',n.reason)+property('Certificate status',n.outcome)+
+     evidence(n.known_solution||n.evidence)+property('Latest diagnostic',n.diagnostic)+property('Task outcome',n.reason)+property('Contract outcome',n.claims?.solution||n.outcome)+
+     property('Prediction on this witness',n.claims?.hypothesis?.replaceAll('_',' '))+property('Prediction check',n.check)+
+     property('Unverified assumptions',n.claims?.assumptions?.length?n.claims.assumptions:null)+
+     property('Proposed alternatives',n.alternatives||n.alternative)+property('Selected strategies',n.strategies||n.strategy)+
+     property('Delegation budget',n.budget)+property('Regression',n.regression)+property('Rechecked certificate',n.reuse)+
+     (n.reuse?.run==='current'?'<button class="control" data-node="'+esc(n.reuse.node)+'">Inspect source task</button>':'')+
      property('Explanation',n.explanation)+property('Answer',n.answer)+property('Artifacts',n.files?.length?n.files:null)+
      '<button id="taskLog" class="control">'+icon('message')+'Read '+rows.length+' messages</button>'
    const subs=Object.values(nodes).filter(a=>a.parent===id||a.kind!=='hypothesis'&&related.has(a.parent))

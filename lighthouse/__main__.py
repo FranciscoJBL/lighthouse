@@ -33,6 +33,12 @@ def main():
         command.add_argument("--max-subagents", type=int, help="Shared role invocation ceiling")
         command.add_argument("--web-config", help="Opt into a bounded web search policy from a JSON file")
         command.add_argument("--trace", choices=("full", "metadata"), help="Record traffic locally, optionally omit bodies")
+        command.add_argument("--reuse", action="append", default=[], metavar="RESULTS",
+                             help="Replay a successful archive and consider exact matching witnesses")
+        command.add_argument("--regressions-from", action="append", default=[], metavar="JSON",
+                             help="Import an inspected regressions.json file")
+        command.add_argument("--dispute", action="append", default=[], metavar="ID",
+                             help="Request fresh independent judgment if this imported negative passes")
         command.add_argument("--out", help="New output directory")
         command.add_argument("--quiet", action="store_true")
     paper = sub.add_parser("paper", help="Assemble a reviewed narrative and verified evidence")
@@ -91,9 +97,12 @@ def main():
 
             def log(e):
                 print(f"[{e['node']}] {e['phase']} · {e['message']}", file=sys.stderr, flush=True)
-            report = asyncio.run(Research(settings, agents=programs, output=out, progress=None if args.quiet else log).run(problem))
+            engine = Research(settings, agents=programs, output=out, progress=None if args.quiet else log,
+                              reuse=args.reuse, regressions=args.regressions_from, dispute=args.dispute)
+            report = asyncio.run(engine.run(problem))
             summary = {"mode": report["mode"], "status": report["status"], "reason": report["root"]["reason"],
                        "answer": report["root"].get("answer"), "usage": report["usage"],
+                       "claims": report["root"]["claims"], "regressions": str(out / "regressions.json"),
                        "monitor": str(out / ".lighthouse/monitor.html"), "tree": str(out / "tree.json"),
                        "report": str(out / "report.html"), "tasks": str(out / "tasks/REPORT.md")}
         print(json.dumps(summary, ensure_ascii=False, indent=2))
