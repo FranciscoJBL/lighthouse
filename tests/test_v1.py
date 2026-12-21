@@ -57,6 +57,84 @@ class Factorization:
         return result
 
 
+class FactorCertificate(Factorization):
+    """Keep the computed factors while adapting a Python type guard to the kernel."""
+
+    def ask(self, role, model, ctx):
+        if role == "verifier":
+            return super().ask(role, model, ctx)
+        if "repair" in ctx:
+            rule = ctx["rejected"]["contract"]
+            return dict(contract=dict(rule, predicate=rule["predicate"].replace(
+                "isinstance(answer['value'], int)", "isint(answer['value'])")))
+        result = super().ask(role, model, ctx)
+        result["evidence"]["multiples"] = [2*i for i in range(1200)]
+        result["contract"] = dict(DIVISOR, predicate="isinstance(answer['value'], int) and " + DIVISOR["predicate"])
+        return result
+
+
+class Triangular:
+    """Sum the first n positive integers. Check the series in slices and the sum by pairing."""
+    offline = True
+
+    def ask(self, role, model, ctx):
+        n = ctx["goal"]["data"]["n"]
+        if role == "researcher":
+            terms = list(range(1, n+1))
+            return dict(answer=sum(terms), evidence=terms,
+                        contract=dict(kind="python", format="Triangular number",
+                                      predicate="2 * answer == data['n'] * (data['n']+1)"))
+        candidate = ctx["candidate"]
+        part = ctx.get("resource")
+        if not part:
+            return dict(read=candidate["evidence_id"], note="Check the ordered series.")
+        start, end = part["offset"], part["next_offset"]
+        if start:
+            assert ctx["previous_resources"][0]["next_offset"] == start
+        assert ctx["note"] == "Check the ordered series."
+        expected = encode(list(range(1, n+1)))
+        if part["text"] != expected[start:end] or part["size"] != len(expected):
+            return dict(accept=False, reason="Incorrect terms.")
+        if end < len(expected):
+            return dict(read=part["id"], offset=end)
+        return dict(accept=candidate["answer"] == n*(n+1)//2, reason="Checked terms and paired endpoints.")
+
+
+class CompactWitness(Factorization):
+    """Move a large factor table outside a claim and keep the original decision."""
+    def ask(self, role, model, ctx):
+        if role == "verifier":
+            return super().ask(role, model, ctx)
+        if "repair" in ctx:
+            return dict(evidence={"factor": 2}, refs=[ctx["candidate"]["evidence_id"]])
+        result = super().ask(role, model, ctx)
+        result["evidence"]["table"] = "\n".join(f"{n} {n%2}" for n in range(4096))
+        return result
+
+
+class Challenge(Factorization):
+    """Challenge a one-sided verdict with the trivial factor and seek an adequate test."""
+
+    def ask(self, role, model, ctx):
+        if ctx["level"]:
+            if role == "researcher":
+                self.target = ctx["target_candidate"]
+            return super().ask(role, model, ctx)
+        if role == "verifier":
+            from marr.decisions import lower
+            from marr.kernel import verify
+            test = verify(dict(level=0, data=ctx["goal"]["data"], contract=lower(ctx["contract"], 0),
+                               answer=dict(value=0, evidence={"factor": 1}, refs=[])))
+            if test["accepted"]:
+                return dict(accept=False, invalid_method=True, reason="The trivial factor 1 also passes.")
+            return super().ask(role, model, ctx)
+        if "rejected" in ctx:
+            return dict(need=[dict(purpose="validation", why="Exclude trivial factors.")])
+        result = super().ask(role, model, ctx)
+        result["contract"] = dict(DIVISOR, predicate="answer['value'] == 0")
+        return result
+
+
 class Fibonacci:
     offline = True
 
@@ -194,6 +272,46 @@ class Problems(unittest.TestCase):
         self.assertEqual(again["usage"]["subagents"], 1)
         self.assertEqual(again["root"]["origin"], "import")
         self.assertIs(replay(PRIME, second)["answer"], False)
+
+    def test_contract_only_repair_preserves_large_evidence_and_artifacts(self):
+        r = self.solve(FactorCertificate())
+        self.assertIs(replay(PRIME, self.path)["answer"], False)
+        self.assertEqual(r["usage"]["subagents"], 3)
+        self.assertEqual(len(r["root"]["artifacts"]), 1)
+        self.assertIn("isinstance", r["root"]["history"][1]["reason"])
+        expected = dict(factor=2, quotient=9137, multiples=[2*i for i in range(1200)])
+        self.assertEqual(r["root"]["candidate"]["evidence"], fingerprint(expected))
+        self.assertGreater((self.path / "knowledge" / r["root"]["candidate"]["evidence"]).stat().st_size, 4096)
+
+    def test_reads_keep_recent_context_and_the_complete_original(self):
+        problem = dict(problem="Sum the first n positive integers.", success="Give the exact sum.", data={"n": 1500})
+        r = self.solve(Triangular(), problem, settings={"limits": {"evidence_bytes": 1024}})
+        self.assertEqual(replay(problem, self.path)["answer"], 1500*1501//2)
+        self.assertGreater(r["usage"]["subagents"], 4)
+        blob = self.path / "knowledge" / r["root"]["candidate"]["evidence"]
+        self.assertEqual(json.loads(blob.read_text()), list(range(1, 1501)))
+
+    def test_oversized_witness_can_be_compacted_without_resending_the_verdict(self):
+        r = self.solve(CompactWitness())
+        self.assertIs(replay(PRIME, self.path)["answer"], False)
+        self.assertEqual(r["usage"]["repairs"], 1)
+        self.assertIn("16384", r["root"]["history"][1]["reason"])
+        ref, = r["root"]["candidate"]["refs"]
+        self.assertGreater((self.path / "knowledge" / ref).stat().st_size, 16384)
+        self.assertEqual(r["root"]["contract"], DIVISOR)
+
+    def test_challenged_check_becomes_a_dependency_without_resolving_the_parent_again(self):
+        agents = Challenge()
+        r = self.solve(agents)
+        self.assertIs(replay(PRIME, self.path)["answer"], False)
+        self.assertEqual(agents.target["evidence"]["factor"], 2)
+        first, second = r["root"]["attempts"]
+        self.assertTrue(first["passed"])
+        self.assertFalse(first["review"]["accept"])
+        self.assertTrue(second["review"]["accept"])
+        self.assertEqual(first["candidate"], second["candidate"])
+        self.assertEqual(r["root"]["origin"], "dependency")
+        self.assertEqual(r["usage"]["subagents"], 6)
 
     def test_shared_problems_are_validated_once(self):
         r = self.solve(Fibonacci(), Fibonacci.problem(8))

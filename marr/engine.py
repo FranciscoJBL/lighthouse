@@ -1,7 +1,6 @@
 """Research a graph of problems. Only validated candidates reach a verifier."""
 
 import asyncio
-import base64
 import copy
 import json
 from pathlib import Path
@@ -13,11 +12,16 @@ from .chat import BadResponse
 from .config import Exhausted, config, goal
 from .coordination import Knowledge, fingerprint, obligation, target_id
 from .decisions import binding, check_spec, dependency, parse_candidate, proof, signature, text
+from .delivery import page
 from .evidence import Discovery, assess_review
 from .kernel import Invalid, encode, require, verify
 from .observe import Monitor, clean
 from .proof import Compiler, Verifier, digest, proof_path
 from .rounds import Round
+
+
+class RejectedContract(Invalid):
+    """The candidate was retained before the proposed check failed."""
 
 
 class Research:
@@ -114,7 +118,7 @@ class Research:
             self.publish(child)
         self.remember(parent, "need", "Requested work on unresolved dependencies")
 
-    def resource(self, key, offset):
+    def resource(self, key, offset, length=None):
         require(type(key) is str and type(offset) is int and offset >= 0, "Expected ID and integer byte offset")
         if key == "tree":
             raw = encode(archive.graph(self.nodes)).encode()
@@ -124,27 +128,31 @@ class Research:
             require(key in self.blobs, "Unknown reference")
             raw = self.blobs[key]
         require(offset <= len(raw), "Offset past end")
-        part = raw[offset:offset+4096]
-        try:
-            item = {"text": part.decode()}
-        except UnicodeDecodeError:
-            item = {"base64": base64.b64encode(part).decode()}
-        return dict(id=key, offset=offset, size=len(raw), **item)
+        window = self.cfg["limits"]["evidence_bytes"]
+        if length is None:
+            # Leave room for the preceding page during long reads.
+            length = window if len(raw) <= window else max(1, window//2)
+        require(type(length) is int and length > 0, "Expected a positive byte length")
+        return page(key, offset, len(raw), raw[offset:offset+min(length, window)])
+
+    def evidence_view(self, candidate):
+        key = candidate["evidence"]
+        return dict(candidate, evidence_id=key, evidence={"read": key, "bytes": len(self.blobs[key])})
 
     def context(self, n, role):
         ctx = dict(goal=n["goal"], level=n["level"], id=n["id"])
         if n["level"]:
             ctx["target"] = n["target"]
+            parent = self.nodes[n["parents"][0]]
+            if "candidate" in parent:
+                ctx["target_candidate"] = self.evidence_view(parent["candidate"])
         if self.round.remote:
             ctx["remaining_tokens"] = max(0, self.round.ledger.available())
         if "contract" in n:
             ctx["goal"] = {k: v for k, v in n["goal"].items() if k != "contract"}
             ctx["contract"] = n["contract"]
         if "candidate" in n:
-            c = n["candidate"]
-            raw = self.blobs[c["evidence"]]
-            ctx["candidate"] = dict(c, evidence_id=c["evidence"], evidence=json.loads(raw)
-                                    if len(raw) <= 1400 else {"read": c["evidence"], "bytes": len(raw)})
+            ctx["candidate"] = self.evidence_view(n["candidate"])
         ctx["dependencies"] = [self.summary(self.nodes[key]) for key in n["dependencies"]]
         if role == "verifier":
             if n["status"] == "literature":
@@ -172,7 +180,7 @@ class Research:
         row = dict(id=n["id"], status=n["status"], problem=n["goal"]["problem"][:500],
                    reason=n.get("reason", "")[:500], references=n["references"])
         if "answer" in n:
-            row["answer"] = n["answer"] if len(encode(n["answer"])) <= 1024 else {"read": n["id"]}
+            row["answer"] = {"read": n["id"]}
         return row
 
     def store(self, n, raw):
@@ -267,6 +275,8 @@ class Research:
     def review(self, n, reply):
         require(type(reply.get("accept")) is bool, "Expected boolean accept")
         reason = text(reply.get("reason"), "reason")
+        require(not (reply["accept"] and (reply.get("invalid_method") is True or "counterexample" in reply)),
+                "Reject a method you identify as invalid or give a counterexample for")
         if n["status"] == "literature":
             record = n["literature"]
             assess_review(record, reply)
@@ -300,19 +310,30 @@ class Research:
             if n.get("origin") == "dependency":
                 n["method_failed"] = True
             if n.get("origin") != "input" and reply.get("invalid_method") is True:
-                n.pop("contract")
+                rejected = encode({"contract": n.pop("contract")}).encode()
+                n["extra"] = {"rejected_id": self.store(n, rejected)}
                 n.pop("origin")
                 n.pop("method_source", None)
 
-    async def process(self, n, role, reply, call):
-        require(type(reply) is dict and len(encode(reply)) <= 512000, "Return one bounded JSON object")
+    async def process(self, n, role, reply, call, ctx):
+        require(type(reply) is dict and len(encode(reply)) <= 512000,
+                "Return one JSON object up to 512000 encoded bytes. Use references for large evidence.")
         if "read" in reply:
-            require(set(reply) <= {"read", "offset", "note"}, "Request a resource by itself")
+            require(set(reply) <= {"read", "offset", "length", "note"}, "Request a resource by itself")
             key = reply["read"]
-            n["extra"] = {"formats": True} if key == "formats" else {
-                "resource": self.resource(key, reply.get("offset", 0))}
+            extra = {k: ctx[k] for k in ("note", "formats", "repair") if k in ctx}
+            if key == "formats":
+                extra["formats"] = True
+                for field in ("resource", "previous_resources"):
+                    if field in ctx:
+                        extra[field] = ctx[field]
+            else:
+                extra["resource"] = self.resource(key, reply.get("offset", 0), reply.get("length"))
+                if "resource" in ctx:
+                    extra["previous_resources"] = [ctx["resource"], *ctx.get("previous_resources", [])]
             if "note" in reply:
-                n["extra"]["note"] = text(reply["note"], "note")
+                extra["note"] = text(reply["note"], "note")
+            n["extra"] = extra
             return
         if role == "verifier":
             self.review(n, reply)
@@ -350,15 +371,24 @@ class Research:
             n["status"] = "dead_end"
             self.remember(n, "dead_end", reason)
             return
+        if "evidence" in reply and "answer" not in reply and "candidate" in n:
+            prior = n["candidate"]
+            reply = {**{k: prior[k] for k in ("answer", "refs", "assumptions")}, **reply}
         if "answer" in reply:
             self.candidate(n, reply)
             n.pop("reuse", None)
         if "contract" in reply:
-            self.set_method(n, reply["contract"])
+            try:
+                self.set_method(n, reply["contract"])
+            except (Invalid, SyntaxError, RecursionError) as exc:
+                raise RejectedContract(str(exc)) from exc
         if "need" in reply:
             self.attach(n, reply["need"])
             if any(e.get("purpose") != "validation" for e in reply["need"]):
                 n["needs_revision"] = True
+            elif "contract" not in n:
+                # A newly reviewed method can check the existing witness directly.
+                n.pop("needs_revision", None)
             return
         if "answer" in reply or "contract" in reply:
             n.pop("needs_revision", None)
@@ -369,16 +399,23 @@ class Research:
             self.remember(n, "method", "Supply a check for the retained candidate or request validation as a dependency")
 
     def correction(self, n, error, decision=None):
-        reason = clean(str(error))[:500]
+        hints = {
+            "String too long": "Witness strings allow 16384 characters each. Use a compact witness and refs for files.",
+            "Certificate too large": "The certificate payload allows 512000 encoded bytes. Reduce the witness.",
+            "Contract too large": "Contracts allow 160000 encoded bytes.",
+            "Missing or oversized predicate": "Supply a predicate between 1 and 8192 characters.",
+        }
+        reason = clean(hints.get(str(error), str(error)))[:500]
         n["extra"] = {"repair": reason}
         if type(decision) is dict:
-            # Stateless callers need the rejected material to make a targeted correction.
+            if isinstance(error, RejectedContract):
+                decision = {k: decision[k] for k in ("contract", "need") if k in decision}
             try:
                 raw = encode(decision).encode()
             except (ValueError, RecursionError):
                 raw = b""
             if raw and len(raw) <= 512000:
-                n["extra"]["rejected"] = decision if len(raw) <= 1400 else {"read": self.store(n, raw)}
+                n["extra"]["rejected_id"] = self.store(n, raw)
         self.remember(n, "repair", reason)
 
     async def turn(self, n, owner):
@@ -401,19 +438,22 @@ class Research:
 
         reply = None
         try:
-            reply = await self.round.invoke(role, ctx, ticket, notify)
+            reply = await self.round.invoke(role, ctx, ticket, notify, blobs=self.blobs, nodes=self.nodes)
             self.monitor.message(n["id"], "reply", call, "orchestrator", reply, call=call)
             if role == "researcher":
                 n["author"] = owner
-            n.pop("extra", None)
+            pending = n.pop("extra", {})
             # Unmetered deterministic programs cannot be allowed to spin on unchanged work.
             if not self.round.remote:
                 state = fingerprint([n["id"], role, reply, ctx.get("candidate"), ctx.get("dependencies"),
-                                     ctx.get("contract"), ctx.get("references"), ctx.get("resource")])
+                                     ctx.get("contract"), ctx.get("references"), ctx.get("resource"),
+                                     ctx.get("formats"), ctx.get("note"), ctx.get("previous_resources")])
                 if state in self.seen:
                     raise Exhausted("Local program repeated the same decision without progress")
                 self.seen.add(state)
-            await self.process(n, role, reply, call)
+            await self.process(n, role, reply, call, ctx)
+            if "read" in reply and "rejected_id" in pending:
+                n["extra"]["rejected_id"] = pending["rejected_id"]
         except Exhausted as exc:
             self.round.stop = str(exc)
         except (BadResponse, SyntaxError, RecursionError, ValueError) as exc:

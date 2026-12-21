@@ -5,6 +5,7 @@ from copy import deepcopy
 
 from .chat import Chat
 from .config import Exhausted
+from .delivery import deliver
 from .kernel import require
 from .meter import Ledger
 from .plans import Plan
@@ -40,7 +41,7 @@ class Round:
             stats["local_calls"] = self.calls
         return stats
 
-    async def invoke(self, role, ctx, ticket, notify):
+    async def invoke(self, role, ctx, ticket, notify, *, blobs, nodes):
         """Serialize admission and settlement on the event loop. Never discard paid output."""
         client, ledger = self.agents, self.ledger
         model = self.cfg["roles"][role]
@@ -54,6 +55,10 @@ class Round:
             await asyncio.to_thread(client.admit, model)
             if client.budget.limit is not None:
                 ctx["plan_points"] = round(client.budget.limit - client.budget.spent(), 8)
+        def fits():
+            return not self.remote or sum(ledger.envelope(client.prepare(role, model, ctx))) <= ledger.available()
+
+        deliver(ctx, blobs, nodes, self.cfg["limits"]["evidence_bytes"], fits)
         if self.remote:
             body = client.prepare(role, model, ctx)
             reservation = ledger.reserve(body)
