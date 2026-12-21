@@ -23,7 +23,7 @@ from .rounds import Round
 class Research:
     def __init__(self, settings=None, agents=None, output=None, progress=None, *,
                  resume=None, reuse=(), reuse_methods=(), regressions=(), dispute=()):
-        self.cfg = config(settings or {}, problems=True)
+        self.cfg = config({} if settings is None else settings)
         self.round = Round(self.cfg, agents)
         self.out = Path(output) if output else None
         self.monitor = Monitor(self.out, "research", self.cfg.get("trace", "full"))

@@ -1,10 +1,10 @@
-"""Task-scoped proposals, target-specific regressions and reusable certificates."""
+"""Target-specific regressions, reviewed methods and reusable certificates."""
 
 import json
 import re
 from pathlib import Path
 
-from .kernel import contract, encode, require, verify
+from .kernel import encode, require
 from .proof import digest
 
 
@@ -24,16 +24,6 @@ def obligation(node):
     return fingerprint([target_id(node), node["contract"]])
 
 
-def support(node):
-    """Immediate verified inputs and assumptions carried along their selected paths."""
-    children = [c for c in [*node["children"], node.get("meta")] if c and c["status"] == "verified"]
-    claims = list(node.get("assumptions", []))
-    for child in children:
-        claims.extend(support(child)["assumptions"])
-    return {"dependencies": [c["id"] for c in children],
-            "assumptions": list({encode(c): c for c in claims}.values())}
-
-
 def hex_id(value):
     return isinstance(value, str) and bool(re.fullmatch("[a-f0-9]{64}", value))
 
@@ -46,7 +36,6 @@ class Knowledge:
         self.imported_evidence = {}
         self.methods = {}
         self.negatives = {}
-        self.active_targets = set()
         self.disputed = set()
         self.imports = []
 
@@ -104,7 +93,8 @@ class Knowledge:
         self.disputed = set(disputes)
         require(self.disputed <= self.negatives.keys(), "Dispute must identify an imported regression")
 
-    def remember(self, n, source="current"):
+    def remember(self, n, source):
+        from .tree import support
         if n["status"] != "verified":
             return
         key = obligation(n)
@@ -122,78 +112,4 @@ class Knowledge:
 
     def cases(self, node):
         target = target_id(node)
-        self.active_targets.add(target)
         return [case for case in self.negatives.values() if case["target"] == target]
-
-    def export(self):
-        return [c for c in self.negatives.values() if c["target"] in self.active_targets]
-
-
-def check_link(node, attempt, sources, imports):
-    link = attempt["reuse"]
-    require(link["obligation"] == obligation(node) and link["proof"] == attempt["sha256"],
-            "Reuse does not match the current obligation or proof")
-    if link["run"] == "current":
-        producer = sources.get(link["node"])
-        require(producer is not None and producer is not node and producer["status"] == "verified"
-                and obligation(producer) == obligation(node)
-                and producer["attempts"][-1]["sha256"] == link["proof"]
-                and "reuse" not in producer["attempts"][-1], "Invalid local proof producer")
-    else:
-        require(hex_id(link["run"]) and link["run"] in imports, "Unknown source archive")
-
-
-def claims(node):
-    """A trial result, a test of a proposition and a literature judgment have different scopes."""
-    outcome = node["status"]
-    if outcome == "verified" and node.get("origin") != "input":
-        outcome = "conditional"
-    result = {"solution": outcome, "assumptions": node.get("assumptions", []),
-              "literature": [{"claim": e["claim"], "confidence": e["confidence"]}
-                             for e in node.get("evidence", [])]}
-    if "hypothesis" in node:
-        state = "untested"
-        if "check" in node and "answer" in node:
-            spec = {"kind": "python", "format": "Test on this witness", "predicate": node["check"]}
-            verdict = verify({"level": 0, "contract": spec, "data": node["goal"]["data"],
-                              "answer": node["answer"]})
-            state = ("test_passed" if verdict["accepted"] else
-                     "test_failed" if verdict["reason"].startswith("Failed clause:") else "inconclusive")
-        result["hypothesis"] = state
-    return result
-
-
-def hypothesis_check(proposal, node):
-    if "check" in proposal:
-        require(node["level"] == 0, "Witness checks apply only at level zero")
-        contract({"kind": "python", "format": "Test on this witness", "predicate": proposal["check"]}, 0)
-        node["check"] = proposal["check"]
-
-
-class Alternatives:
-    """Compete for an existing repair slot. No extra trials, votes or calls."""
-
-    def __init__(self):
-        self.queues = {}
-        self.seen = set()
-
-    @staticmethod
-    def validate(idea):
-        require(type(idea) is dict and set(idea) == {"strategy", "test"}
-                and all(type(v) is str and 0 < len(v.strip()) <= 1024 for v in idea.values()),
-                "An alternative needs a strategy and a distinguishing test")
-
-    def offer(self, task, node, agent, idea):
-        self.validate(idea)
-        key = (task, " ".join(idea["strategy"].casefold().split()))
-        if key in self.seen:
-            return None
-        self.seen.add(key)
-        row = dict(idea, sender=agent, trial=node["id"])
-        node.setdefault("alternatives", []).append(row)
-        self.queues.setdefault(task, []).append(row)
-        return row
-
-    def take(self, task):
-        queue = self.queues.get(task)
-        return queue.pop(0) if queue else None

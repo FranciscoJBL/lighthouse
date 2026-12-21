@@ -6,11 +6,12 @@ from pathlib import Path
 
 from .archive import links
 from .config import goal
-from .tree import check_tree, inline, outcome_text, task_index
+from .report import inline
+from .tree import check_tree, outcome_text, task_index
 from .kernel import encode, require
 from .proof import digest
 from .replay import checked_findings, replay
-from .study import Programs, Researchers, WITNESS_ROLES
+from .study import Researchers, published_identity
 
 
 def read(path):
@@ -19,7 +20,7 @@ def read(path):
 
 def legacy_fingerprints(directory):
     """Check historical program bytes without instantiating a runnable provider."""
-    return {role: digest((directory / f"{role}.py").read_bytes()) for role in WITNESS_ROLES}
+    return {role: digest((directory / f"{role}.py").read_bytes()) for role in ("adversary", "builder", "reviewer")}
 
 
 def manuscript(directory):
@@ -197,23 +198,17 @@ def record(directory, data, result, notes):
             require(legacy_fingerprints(directory) == settings.get("programs"), "Study programs changed")
             lines.extend(["", "Archived run. Use the original revision to repeat the historical protocol."])
             return "\n".join(lines) + "\n"
-        programs = Programs(directory)
-        require(programs.fingerprints == settings.get("programs"), "Study programs changed")
-        web_flag = ""
-        if "web" in settings:
-            web_flag = '--web-config "$WEB_CONFIG" '
-            lines.extend(["", "Set WEB_CONFIG to a reviewed copy of the web policy under settings.web in the "
-                          "run record. New searches may incur separate charges and return different records."])
-        def source(role):
-            script = programs.scripts[role]
-            link = script.name if script.parent == programs.directory else f"../../marr/examples/{script.name}"
-            return f"[{role.capitalize()}]({link})"
-        agent_flag = f'--max-agents {settings["limits"]["max_agents"]} ' if "max_agents" in settings["limits"] else ""
-        lines.extend(["", " · ".join(map(source, programs.roles)), "",
-                      "Inspect the programs and dependencies before recomputing in a new directory.", "",
-                      "```sh", f"python -m marr study {path} {web_flag}{agent_flag}"
-                      f'--max-hypotheses {settings["limits"]["max_hypotheses"]} '
-                      f'--max-subagents {settings["limits"]["max_subagents"]} --out runs/{directory.name}', "```"])
+        programs = legacy_fingerprints(directory)
+        hypothesis = directory / "hypothesizer.py"
+        if hypothesis.is_file():
+            programs["hypothesizer"] = digest(hypothesis.read_bytes())
+        else:
+            record = published_identity(directory)
+            require(record, "Missing archived hypothesis program")
+            programs["hypothesizer"] = record[1]
+        require(programs == settings.get("programs"), "Study programs changed")
+        lines.extend(["", "Archived research protocol. Use the original revision to repeat this run.",
+                      "The current study command runs two roles. Replay checks the existing certificates offline."])
     else:
         lines.extend(["", "Consult the run record for models, budgets and decisions. "
                       "Replay does not repeat model calls or attest to the source data."])
@@ -230,7 +225,7 @@ def pull_request(directory, repo, revision):
     require(read(directory / "REPORT.md") == body, "Regenerate REPORT.md before requesting review")
     result = json.loads(read(directory / "results/report.json"))
     require(result["version"] in (3, 4, 5) and result.get("mode") == "research",
-            "Use a v1 research record or a legacy study with hypothesis history")
+            "Use a research record in archive format 3 or later")
     prefix = f"https://github.com/{repo}/blob/{revision}/problems/{directory.name}/"
     def section(name):
         return body.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0].strip()

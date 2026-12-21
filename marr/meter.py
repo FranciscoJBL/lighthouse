@@ -1,6 +1,5 @@
 """Per-run usage ledger. Reserve and settle on the event loop, outside worker threads."""
 
-from contextlib import contextmanager
 from decimal import Decimal
 
 from .config import Exhausted
@@ -15,10 +14,9 @@ class Ledger:
         self.limit = cfg["limits"]["max_tokens"]
         self.plan = cfg["backend"] == "plan"
         self.prices = cfg["prices"]
-        self.held = self.reserved = self.spent = self.uncertain = 0
+        self.reserved = self.spent = self.uncertain = 0
         self.blocked = False
         self.calls = []
-        self.openings = {}
 
     @staticmethod
     def envelope(body):
@@ -28,29 +26,14 @@ class Ledger:
         output = body["max_completion_tokens"]
         return prompt, output
 
-    def available(self, scope=None):
-        return self.limit - self.spent - self.reserved - self.held + self.openings.get(scope, 0)
+    def available(self):
+        return self.limit - self.spent - self.reserved
 
-    @contextmanager
-    def protect(self, amount, openings=None):
-        """Guarantee each child its first dispatch, then release the credit as it starts."""
-        openings = openings or {}
-        total = amount + sum(openings.values())
-        if total > self.available():
-            raise Exhausted("Token allowance cannot cover parent obligations and child openings")
-        self.held += total
-        self.openings.update(openings)
-        try:
-            yield
-        finally:
-            self.held -= amount + sum(self.openings.pop(child, 0) for child in openings)
-
-    def reserve(self, body, scope=None):
+    def reserve(self, body):
         prompt, output = self.envelope(body)
         amount = prompt + output
-        if self.blocked or amount > self.available(scope):
+        if self.blocked or amount > self.available():
             raise Exhausted("Token budget cannot cover another request")
-        self.held -= self.openings.pop(scope, 0)
         self.reserved += amount
         return prompt, output
 

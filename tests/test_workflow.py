@@ -8,100 +8,26 @@ import tempfile
 import unittest
 
 from marr.artifacts import Attachments, MAX_FILE, filename
-from marr.chat import Chat
-from marr.config import Limits, Scope, config
-from marr.legacy import Research, Stop, feedback, normalized, propose, reconsider, trial_id
+from marr.engine import Research
 from marr.kernel import Invalid
 from marr.paper import manuscript, pull_request
 from marr.proof import digest
-from marr.study import Programs
-from marr.tree import check_tree, task_index, write_tree
-
+from marr.replay import checked_findings, replay
+from marr.study import Researchers
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-class HypothesisProtocol(unittest.TestCase):
-    def test_compatibility_and_model_policy(self):
-        self.assertEqual(config({})["mode"], "research")
-        with self.assertRaises(Invalid):
-            config({"mode": "build"})
-        with self.assertRaises(Invalid):
-            config({"mode": "invalid"})
-        cfg = {"mode": "research", "backend": "chat", "models": ["solver", "judge"],
-               "distinct_reviewer_model": True, "roles": {"reviewer": "judge"}}
-        self.assertEqual(config(cfg)["roles"]["hypothesizer"], "solver")
-        with self.assertRaises(Invalid):
-            config({**cfg, "roles": {"hypothesizer": "judge", "reviewer": "judge"}})
-
-    def test_a_new_question_needs_its_own_hypothesis_program(self):
-        study = ROOT / "problems/census-coverage"
-        with self.assertRaises(Invalid):
-            Programs(study, "build")
-        with tempfile.TemporaryDirectory() as tmp:
-            data = json.loads((study / "problem.json").read_text(encoding="utf-8"))
-            data["problem"] += " Which pairs exceed two thirds?"
-            (Path(tmp) / "problem.json").write_text(json.dumps(data))
-            with self.assertRaisesRegex(Invalid, "hypothesizer.py"):
-                Programs(tmp)
-
-    def test_legacy_study_can_be_read_but_not_submitted_as_new_research(self):
-        study = ROOT / "problems/census-coverage"
-        self.assertEqual(manuscript(study), (study / "REPORT.md").read_text(encoding="utf-8"))
-        with self.assertRaisesRegex(Invalid, "hypothesis history"):
-            pull_request(study, "FranciscoJBL/marr", digest((study / "problem.json").read_bytes())[:40])
-
-    def test_hypotheses_and_retries_are_distinct(self):
-        for bad in (0, True, 21, -1):
-            with self.assertRaises(Invalid):
-                Limits.parse({"max_hypotheses": bad})
-        parent = Scope(config({"limits": {"max_hypotheses": 2, "max_retries": 0}})["limits"])
-        child = parent.descend(False, {"max_hypotheses": 15})
-        meta = child.descend(True, {"max_hypotheses": 1})
-        self.assertEqual(child.cap["max_hypotheses"], 2)
-        self.assertEqual(meta.cap["max_hypotheses"], 1)
-        self.assertEqual(meta.cap["max_retries"], 0)
-        self.assertEqual(trial_id("R", 1), "R.H1")
-        self.assertEqual(trial_id("R.H2.M", 2), "R.H2.M.H2")
-        self.assertEqual(normalized("Coverage  by\nLINE"), normalized("coverage by line"))
-
-    def test_reconsideration_respects_failure_and_cap(self):
-        scope = Scope(config({"limits": {"max_hypotheses": 2}})["limits"])
-        for status in ("failed", "unverifiable"):
-            failure = Stop(status, "No accepted answer")
-            self.assertTrue(reconsider(failure, 1, scope))
-            self.assertFalse(reconsider(failure, 2, scope))
-        for status in ("error", "exhausted"):
-            self.assertFalse(reconsider(Stop(status, status), 1, scope))
-        self.assertFalse(reconsider(Stop("unverifiable", "Pinned rule", retry=False), 1, scope))
-
-    def test_distinct_proposal_and_test_required(self):
-        proposal = {"hypothesis": "Source files contain only ASCII.", "test": "Find a byte above 127."}
-        node = {}
-        propose(node, proposal, [])
-        with self.assertRaisesRegex(Stop, "Repeated"):
-            propose({}, dict(proposal, hypothesis=proposal["hypothesis"].upper() + "  "), [node])
-        with self.assertRaises(Invalid):
-            propose({}, {"hypothesis": proposal["hypothesis"]}, [node])
-
-    def test_roles_receive_separate_instructions(self):
-        cfg = config(json.loads((ROOT / "config/chat.json").read_text()))
-        client = Chat(cfg)
-        prompts = {k: client.prepare(k, v, {})["messages"][0]["content"]
-                   for k, v in cfg["roles"].items()}
-        self.assertEqual(len(set(prompts.values())), len(prompts))
-        self.assertIn("failures", prompts["hypothesizer"])
+PUBLISHED = ROOT / "problems" / "census-coverage"
 
 
 class FileTests(unittest.TestCase):
     def test_emit_text_and_exact_binary(self):
         store, node = Attachments(), {"artifacts": []}
         raw = (ROOT / "LICENSE").read_bytes()
-        store.capture(node, "builder-1", [{"name": "license.txt", "text": raw.decode()},
+        store.capture(node, "researcher-1", [{"name": "license.txt", "text": raw.decode()},
                                           {"name": "copy.bin", "base64": base64.b64encode(raw).decode()}])
         for record in node["artifacts"]:
             self.assertEqual(record["sha256"], digest(raw))
-            self.assertEqual(store.files["artifacts/builder-1/" + record["name"]], raw)
+            self.assertEqual(store.files["artifacts/researcher-1/" + record["name"]], raw)
 
     def test_no_partial_write_or_collision(self):
         store, node = Attachments(), {"artifacts": []}
@@ -110,77 +36,121 @@ class FileTests(unittest.TestCase):
                         {"name": "bad", "base64": "!"}, {"name": "large", "text": "x" * (MAX_FILE + 1)},
                         {"name": "both", "text": "", "base64": ""}]:
             with self.assertRaises(ValueError):
-                store.capture(node, "builder-1", [valid, invalid])
+                store.capture(node, "researcher-1", [valid, invalid])
             self.assertEqual((store.files, store.total, node["artifacts"]), ({}, 0, []))
         for name in ("", "/tmp/run", "a/b", "a\\b", ".git", "NUL.py", "x.", "a\x00", "COM1"):
             with self.assertRaises(Invalid):
                 filename(name)
 
 
-class BudgetBoundary(unittest.TestCase):
-    """Exercise a deliberate zero-token run without a provider or simulated replies."""
+class PublishedStudies(unittest.TestCase):
+    def test_replay_and_regenerate_the_three_original_manuscripts(self):
+        studies = sorted((ROOT / "problems").glob("*/results/report.json"))
+        self.assertGreaterEqual(len(studies), 3)
+        for path in studies:
+            if json.loads(path.read_text())["version"] != 2:
+                continue
+            directory = path.parent.parent
+            with self.subTest(study=directory.name):
+                problem = json.loads((directory / "problem.json").read_text())
+                self.assertEqual(replay(problem, path.parent)["status"], "verified")
+                self.assertEqual(manuscript(directory), (directory / "REPORT.md").read_text(encoding="utf-8"))
+                self.assertIsNotNone(Researchers(directory).published)
 
+    def test_an_old_study_cannot_be_submitted_as_a_new_one(self):
+        with self.assertRaisesRegex(Invalid, "research record"):
+            pull_request(PUBLISHED, "FranciscoJBL/marr", "a"*40)
+
+    def test_edited_program_does_not_get_the_published_adapter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for name in ("builder.py", "reviewer.py", "problem.json"):
+                (directory / name).write_bytes((PUBLISHED / name).read_bytes())
+            builder = directory / "builder.py"
+            builder.write_bytes(builder.read_bytes() + b"\n")
+            with self.assertRaisesRegex(Invalid, "Published program changed"):
+                Researchers(directory)
+
+    def test_a_partial_v1_pair_never_falls_back_to_an_archived_program(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for name in ("builder.py", "reviewer.py", "problem.json"):
+                (directory / name).write_bytes((PUBLISHED / name).read_bytes())
+            (directory / "researcher.py").write_bytes((PUBLISHED / "builder.py").read_bytes())
+            with self.assertRaisesRegex(Invalid, "both"):
+                Researchers(directory)
+
+
+class LocalStudy(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.path = Path(tmp.name) / "budget-check"
-        self.path.mkdir()
-        self.out = self.path / "results"
-        self.cfg = json.loads((ROOT / "config/chat.json").read_text())
-        self.cfg["limits"]["max_tokens"] = 0
-        self.goal = {"problem": "Can a model request pass the zero-token admission rule?",
-                     "success": "Inspect the ledger before sending a request."}
-        self.run_record = asyncio.run(Research(self.cfg, output=self.out).run(self.goal))
+        self.directory = Path(tmp.name)
+        self.out = self.directory / "results"
+        self.question = dict(problem="Find the floor of the square root.",
+                             success="Show that the next integer has a larger square than n.", data={"n": 18274},
+                             contract=dict(kind="python", format="An integer",
+                                           predicate="0 <= answer and answer*answer <= data['n'] < (answer+1)*(answer+1)"))
+        (self.directory / "problem.json").write_text(json.dumps(self.question))
+        self.author = self.directory / "researcher.py"
+        self.verifier = self.directory / "verifier.py"
+        self.author.write_text("""import json, math, sys
+n = json.load(sys.stdin)["goal"]["data"]["n"]
+root = math.isqrt(n)
+print(json.dumps(dict(answer=root, evidence=[root*root, (root+1)**2])))
+""")
+        self.verifier.write_text("""import json, sys
+ctx = json.load(sys.stdin)
+n = ctx["goal"]["data"]["n"]
+x = 0
+while (x+1)**2 <= n:
+    x += 1
+print(json.dumps(dict(accept=x == ctx["candidate"]["answer"], reason=f"Enumeration found {x}.")))
+""")
 
-    def test_no_hypothesis_can_bypass_budget(self):
-        r = self.run_record
-        self.assertEqual(r["status"], "exhausted")
-        self.assertEqual(r["usage"]["api_calls"], 0)
-        self.assertEqual(r["root"]["prior"], [])
-        self.assertEqual(r["root"]["id"], "R.H1")
-        self.assertIn("Token budget", feedback(r["root"])["reason"])
-        self.assertIn("tasks/REPORT.md", task_index(r))
-        check_tree(r, self.out)
+    def solve(self, **options):
+        agents = Researchers(self.directory)
+        engine = Research(agents.settings(), agents=agents, output=self.out, **options)
+        return asyncio.run(engine.run(self.question))
 
-    def test_extra_files_and_stale_reports(self):
-        extra = self.out / "tasks/extra"
-        extra.write_bytes(b"")
-        with self.assertRaises(Invalid):
-            check_tree(self.run_record, self.out)
-        extra.unlink()
-        (self.out / "tasks/REPORT.md").write_text("Edited")
-        with self.assertRaises(Invalid):
-            check_tree(self.run_record, self.out)
+    def test_current_programs_receive_full_decision_context(self):
+        report = self.solve()
+        self.assertEqual(report["version"], 5)
+        self.assertEqual(report["status"], "solved")
+        self.assertEqual(replay(self.question, self.out)["answer"], 135)
+        self.assertEqual(report["settings"]["programs"]["verifier"], digest(self.verifier.read_bytes()))
 
-    def test_reject_changed_files_and_links(self):
-        store = Attachments()
-        store.capture(self.run_record["root"], "builder-1", [{"name": "LICENSE", "text": (ROOT / "LICENSE").read_text()}])
-        copy = self.path / "archive"
-        write_tree(self.run_record, copy, store.files)
-        check_tree(self.run_record, copy)
-        attachment = copy / "tasks/artifacts/builder-1/LICENSE"
-        attachment.write_text("edited")
-        with self.assertRaises(Invalid):
-            check_tree(self.run_record, copy)
-        attachment.unlink()
+    def test_identical_programs_are_rejected(self):
+        self.verifier.write_bytes(self.author.read_bytes())
+        with self.assertRaisesRegex(Invalid, "distinct"):
+            Researchers(self.directory)
+
+    def test_program_fingerprint_is_checked_before_each_invocation(self):
+        agents = Researchers(self.directory)
+        self.author.write_bytes(self.author.read_bytes() + b"\n")
+        with self.assertRaisesRegex(Invalid, "changed"):
+            agents.ask("researcher", self.author.name, {"goal": self.question})
+
+    def test_replay_rejects_stale_task_reports(self):
+        self.solve()
+        (self.out / "tasks/REPORT.md").write_text("Changed")
+        with self.assertRaisesRegex(Invalid, "Stale"):
+            checked_findings(self.out)
+
+    def test_replay_rejects_additional_files(self):
+        self.solve()
+        (self.out / "tasks/extra").write_text("Untracked")
+        with self.assertRaisesRegex(Invalid, "Unexpected"):
+            checked_findings(self.out)
+
+    def test_replay_rejects_linked_evidence(self):
+        report = self.solve()
+        resource = self.out / "knowledge" / report["root"]["candidate"]["evidence"]
+        target = self.directory / "source"
+        resource.rename(target)
         try:
-            attachment.symlink_to(ROOT / "LICENSE")
+            resource.symlink_to(target)
         except OSError:
-            self.skipTest("Symlinks unavailable")
-        with self.assertRaises(Invalid):
-            check_tree(self.run_record, copy)
-
-    def test_negative_report_does_not_claim_success(self):
-        (self.path / "problem.json").write_text(json.dumps(self.goal))
-        (self.path / "analysis.md").write_text(
-            "# Admission check\n\n## Abstract\n\nThe ledger stopped the request.\n\n"
-            "## Method\n\nSet max_tokens to zero.\n\n## Results\n\nNo dispatch.\n\n"
-            "## Limitations\n\nLocal admission only.\n\n## Sources\n\nMARR ledger.\n")
-        report = manuscript(self.path)
-        self.assertIn("No answer was certified", report)
-        (self.path / "REPORT.md").write_text(report)
-        revision = digest((ROOT / "LICENSE").read_bytes())[:40]
-        body = pull_request(self.path, "FranciscoJBL/marr", revision)
-        self.assertIn("Research · exhausted", body)
-        self.assertIn(f"/{revision}/problems/budget-check/results/tasks/REPORT.md", body)
-        self.assertNotIn("marr replay", body)
+            self.skipTest("Links unavailable on this platform")
+        with self.assertRaisesRegex(Invalid, "Linked"):
+            checked_findings(self.out)

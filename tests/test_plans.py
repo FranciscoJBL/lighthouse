@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from marr.config import Exhausted, config
-from marr.legacy import Research
+from marr.engine import Research
 from marr.kernel import Invalid
 from marr.meter import Ledger
 from marr.onboarding import install_skill, resource
@@ -17,8 +17,8 @@ from marr.plans import Plan, command, decode, tokens
 from marr.quota import Allowance, claude_windows, codex_windows, read_claude, save_claude, window
 
 ROOT = Path(__file__).resolve().parents[1]
-PLAN = {"backend": "plan", "models": ["codex", "claude"], "roles": {"reviewer": "claude"},
-        "plan_budget": {"percent": 2}}
+PLAN = {"backend": "plan", "models": ["codex", "claude"], "roles": {"verifier": "claude"},
+        "limits": {"max_tokens": 10000}, "plan_budget": {"percent": 2}}
 
 
 class Windows(unittest.TestCase):
@@ -114,10 +114,10 @@ class Windows(unittest.TestCase):
         with self.assertRaises(Exhausted):
             plan.admit("codex")
 
-    def test_calls_only_requires_explicit_bound_and_keeps_usage_unknown(self):
-        with self.assertRaisesRegex(Invalid, "max_subagents"):
-            config({**PLAN, "plan_budget": {"calls_only": True}, "limits": {"max_agents": 3}})
-        cfg = config({**PLAN, "plan_budget": {"calls_only": True}, "limits": {"max_subagents": 3}})
+    def test_token_only_requires_explicit_bound_and_keeps_usage_unknown(self):
+        with self.assertRaisesRegex(Invalid, "max_tokens"):
+            config({**PLAN, "plan_budget": {"tokens_only": True}, "limits": {"max_agents": 3}})
+        cfg = config({**PLAN, "plan_budget": {"tokens_only": True}})
         self.assertEqual(config(cfg)["limits"]["max_parallel"], 1)
         usage = Ledger(cfg).summary()
         Plan(cfg).summary(usage)
@@ -127,7 +127,7 @@ class Windows(unittest.TestCase):
     def test_cli_token_overrun_blocks_next_call(self):
         meter = Ledger(config({**PLAN, "limits": {"max_tokens": 500}}))
         ticket = meter.reserve({"max_completion_tokens": 60})
-        meter.settle(ticket, "codex", "builder-1", tokens({"input_tokens": 490, "output_tokens": 25}, "codex"))
+        meter.settle(ticket, "codex", "researcher-1", tokens({"input_tokens": 490, "output_tokens": 25}, "codex"))
         self.assertEqual(meter.summary()["total_tokens"], 515)
         with self.assertRaises(Exhausted):
             meter.reserve({"max_completion_tokens": 10})
@@ -135,11 +135,10 @@ class Windows(unittest.TestCase):
     def test_insufficient_limits_block_before_authentication(self):
         for model in PLAN["models"]:
             for limit in ({"plan_budget": {"percent": 0}}, {"limits": {"max_tokens": 0}},
-                          {"limits": {"max_subagents": 0}}, {"limits": {"max_agents": 0}},
-                          {"limits": {"max_agents": 2}}):
-                engine = Research({**PLAN, **limit, "roles": {"hypothesizer": model}})
+                          {"limits": {"max_agents": 1, "max_tokens": 1000}}):
+                engine = Research({**PLAN, **limit, "roles": {"researcher": model}})
                 result = asyncio.run(engine.run(json.loads((resource("census") / "problem.json").read_text())))
-                self.assertEqual(result["status"], "exhausted")
+                self.assertEqual(result["status"], "paused")
                 self.assertEqual(result["usage"]["plan_calls"], 0)
                 self.assertEqual(result["usage"]["agents"], 0)
                 self.assertIsNone(result["usage"]["subscription"]["points"])
@@ -184,9 +183,9 @@ class FirstRun(unittest.TestCase):
             config_file.write_text(json.dumps({**PLAN, "mode": "build", "plan_budget": {"percent": 0}}))
             study = resource("census")
             for args, message in [
-                (["study", study, "--mode", "build"], b"invalid choice"),
-                (["run", study / "problem.json", "--mode", "build"], b"invalid choice"),
-                (["run", study / "problem.json", "--mode", "research", "--config", config_file],
+                (["study", study, "--mode", "build"], b"unrecognized arguments"),
+                (["run", study / "problem.json", "--mode", "build"], b"unrecognized arguments"),
+                (["run", study / "problem.json", "--config", config_file],
                  b"Only research runs are supported"),
             ]:
                 proc = subprocess.run([sys.executable, "-m", "marr", *args, "--out", output],

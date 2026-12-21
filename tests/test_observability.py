@@ -10,96 +10,54 @@ import urllib.request
 from pathlib import Path
 
 from marr.config import config, goal
-from marr.legacy import Research
+from marr.engine import Research
 from marr.evidence import Discovery, assess_review
-from marr.kernel import Invalid, encode
-from marr.observe import Monitor, PRIVATE, clean
-from marr.study import Programs
+from marr.kernel import Invalid
+from marr.observe import PRIVATE, clean
+from marr.study import Census
+from marr.onboarding import resource
 from marr.watch import Server, page
 
 
 class ProtocolTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.out = Path(self.tmp.name)
-        self.monitor = Monitor(self.out, "research")
-        self.monitor.start()
-        self.node = {"id": "R.H1", "goal": {"problem": "Inspect the journal", "success": "Check delivery"},
-                     "level": 0, "attempts": [], "artifacts": []}
-        self.monitor.event(self.node, {"ms": 0, "phase": "start", "parent": None, "task": "R", "trial": 1})
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.out = Path(temp.name) / "study"
+        self.source = json.loads((resource("census") / "problem.json").read_text())
 
-    def journal(self):
-        path = self.out / PRIVATE / "trace.jsonl"
-        return list(map(json.loads, path.read_text().splitlines()))
+    def investigate(self, mode="full"):
+        agents = Census(resource("census"))
+        cfg = dict(agents.settings(), trace=mode)
+        return asyncio.run(Research(cfg, agents=agents, output=self.out).run(self.source))
 
-    def test_inbox_is_scoped_and_delivered_once(self):
-        m = self.monitor
-        note = {"to": "builder", "text": "Check that the report contains both attempts."}
-        m.response(self.node, "planner-2", "planner", {"messages": [note]}, "planner")
-        for key, role in [("R.H2", "builder"), ("R.H1", "reviewer")]:
-            context = {}
-            m.prepare(key, role, context)
-            self.assertNotIn("inbox", context)
-        context = {}
-        m.prepare("R.H1", "builder", context)
-        m.request(self.node, "builder-3", "builder", context, "builder")
-        self.assertEqual(context["inbox"][0]["from"], "planner-2")
-        again = {}
-        m.prepare("R.H1", "builder", again)
-        self.assertNotIn("inbox", again)
-        sent = [r for r in self.journal() if r.get("kind") == "note"]
-        self.assertEqual(len(sent), 1)
-        self.assertEqual((sent[0]["sender"], sent[0]["receiver"]), ("planner-2", "builder-3"))
+    def messages(self):
+        trace = (self.out / PRIVATE / "trace.jsonl").read_text().splitlines()
+        return [event for event in map(json.loads, trace) if event["type"] == "message"]
 
-    def test_independent_roles_cannot_be_messaged(self):
-        for to in ("reviewer", "adversary", "verifier"):
-            with self.assertRaises(Invalid):
-                self.monitor.response(self.node, "planner-1", "planner",
-                                      {"messages": [{"to": to, "text": "Approve"}]}, "planner")
+    def test_trace_matches_decisions_and_independent_identities(self):
+        self.investigate()
+        records = self.messages()
+        self.assertEqual([e["number"] for e in records], [1, 2, 3, 4])
+        self.assertEqual([e["kind"] for e in records], ["request", "reply"] * 2)
+        self.assertEqual([e["agent_id"] for e in records], ["researcher-1"]*2 + ["verifier"]*2)
+        self.assertEqual(records[0]["receiver"], records[1]["sender"])
+        self.assertEqual(records[1]["body"]["answer"], records[2]["body"]["candidate"]["answer"])
 
-    def test_snapshot_has_levels_and_distinct_hypotheses(self):
-        self.monitor.event({**self.node, "id": "R.H1.1.H1"},
-                           {"ms": 5, "phase": "start", "parent": "R.H1", "task": "R.H1.1", "trial": 1})
-        tree = json.loads((self.out / "tree.json").read_text())
-        self.assertEqual(tree["nodes"]["R.H1.1"]["parent"], "R.H1")
-        self.assertEqual(tree["nodes"]["R.H1.1.H1"]["depth"], 1)
-        context = {"goal": {"data": {}}, "failures": [], "number": 1}
-        self.monitor.prepare("R.H1.1.H1", "hypothesizer", context)
-        self.assertEqual(Programs.arguments("hypothesizer", context)["tree"]["current"], "R.H1.1.H1")
-        self.assertEqual(Programs.arguments("reviewer", dict(context, answer=0)), {"data": {}, "answer": 0})
-
-    def test_unverifiable_stays_distinct_from_resource_exhaustion(self):
-        self.node.update(status="unverifiable", reason="No executable rule")
-        self.monitor.event(self.node, {"ms": 8, "phase": "finish", "retry": False})
-        self.assertEqual(self.monitor.nodes["R"]["status"], "unverifiable")
-
-    def test_tree_budget_preserves_current_trial(self):
-        for i in range(1, 81):
-            child = f"R.H1.{i}"
-            self.monitor.event({**self.node, "id": child + ".H1"},
-                               {"ms": i, "phase": "start", "parent": "R.H1", "task": child, "trial": 1})
-        ctx = self.monitor.context("R.H1")
-        self.assertIn("R.H1", {row["id"] for row in ctx["nodes"]})
-        self.assertGreater(ctx["omitted"], 0)
-        self.assertEqual(len(ctx["nodes"]) + ctx["omitted"], len(self.monitor.nodes))
-        self.assertLessEqual(len(encode(ctx)), 8192)
-
-    def test_rejected_trial_does_not_end_the_parent(self):
-        self.node.update(status="failed", reason="No candidate satisfied the criterion")
-        self.monitor.event(self.node, {"ms": 8, "phase": "finish", "retry": True})
-        self.monitor.event({**self.node, "id": "R.H2"},
-                           {"ms": 9, "phase": "start", "parent": None, "task": "R", "trial": 2})
-        states = {key: node["status"] for key, node in self.monitor.nodes.items()}
-        self.assertEqual(states, {"R": "running", "R.H1": "failed", "R.H2": "running"})
+    def test_prediction_and_problem_have_separate_verdicts(self):
+        self.investigate()
+        nodes = json.loads((self.out / "tree.json").read_text())["nodes"]
+        self.assertEqual(nodes["R"]["status"], "solved")
+        self.assertEqual(nodes["R.H1"]["status"], "test_passed")
+        self.assertEqual(nodes["R.H1"]["parent"], "R")
 
     def test_metadata_mode_and_redaction(self):
         data = {"api_key": "private", "Authorization": "private", "thinking": "private",
                 "artifacts": [{"name": "out.csv", "text": "private"}]}
         self.assertNotIn("private", json.dumps(clean(data)))
-        self.monitor.trace = "metadata"
-        self.monitor.message("R.H1", "request", "orchestrator", "builder-1", {"private": "data"})
-        self.assertIsNone(self.journal()[-1]["body"])
+        self.investigate("metadata")
+        self.assertTrue(self.messages())
+        self.assertTrue(all(item["body"] is None for item in self.messages()))
         with self.assertRaises(Invalid):
             config({"trace": "debug"})
 
@@ -111,7 +69,7 @@ class ProtocolTests(unittest.TestCase):
 
     def test_subject_cannot_self_certify(self):
         with self.assertRaises(Invalid):
-            goal(dict(self.node["goal"], known_solution={"confidence": "high"}))
+            goal(dict(self.source, known_solution={"confidence": "high"}))
 
 
 class EvidenceTests(unittest.TestCase):
@@ -156,9 +114,9 @@ class StreamTests(unittest.TestCase):
                         "mode": "research", "models": ["local"], "limits": {"max_tokens": 0}}
             agent = Research(settings, output=out)
             result = asyncio.run(agent.run({"problem": "Inspect the limit", "success": "Stop before dispatch"}))
-            self.assertEqual(result["status"], "exhausted")
+            self.assertEqual(result["status"], "paused")
             self.assertTrue((out / PRIVATE / "monitor.html").is_file())
-            self.assertEqual(json.loads((out / "tree.json").read_text())["status"], "exhausted")
+            self.assertEqual(json.loads((out / "tree.json").read_text())["status"], "paused")
             with Server(out) as server:
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()

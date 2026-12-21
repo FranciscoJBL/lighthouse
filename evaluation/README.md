@@ -6,7 +6,7 @@ The most useful observation is the interaction. With both child certificates and
 
 [Every outcome and paired comparison](RESULTS.md) · [Solver policies](metro.py) · [Measurement](worker.py) · [Analysis](analysis.py)
 
-This benchmark compares historical revisions. Its optional Build panel runs only in the pinned versions. Current MARR starts every new investigation at step 0.
+This benchmark compares MARR 0.5.0 and 0.6.0. Its original roles, call ceilings and optional Build panel run only in those pinned versions. For current behavior see [the two-role research protocol](../docs/protocol.md).
 
 ## Reproduce the run
 

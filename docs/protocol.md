@@ -72,7 +72,15 @@ The Python API accepts a trusted offline object declaring `offline = True` and i
 | `limits.request_seconds`, `limits.verify_seconds` | Default 90 and 5 seconds. |
 | `plan_budget` | Supply `{"percent":N}` or explicit `{"tokens_only":true}` for subscriptions. |
 
-Remove `max_depth`, `max_meta_depth`, `max_subdivisions`, `max_hypotheses`, `max_retries`, `max_repairs` and `max_subagents` from old configurations. Use `researcher` and `verifier` for role assignments. Legacy local programs retain their original roles. The chat endpoint must accept non-streaming messages and `max_completion_tokens` and return `choices[0].message.content` and `usage`. Supply a private `key_env` for credentials and optional `prices` per million tokens by model.
+Remove `max_depth`, `max_meta_depth`, `max_subdivisions`, `max_hypotheses`, `max_retries`, `max_repairs` and `max_subagents` from old configurations. Use `researcher` and `verifier` for role assignments. The old `--mode` and trial limit flags are retired. The chat endpoint must accept non-streaming messages and `max_completion_tokens` and return `choices[0].message.content` and `usage`. Supply a private `key_env` for credentials and optional `prices` per million tokens by model.
+
+## Migrating local studies
+
+All new runs use the same two roles. Combine proposal, planning and construction in `researcher.py`. Move independent checks and challenges into `verifier.py`. Each program receives its current decision context. A partial pair or identical program files will fail before execution.
+
+The original census, clock and Metro studies predate this interface. A small input adapter recognizes their exact input and program fingerprints. It passes the published data to the original builder and the candidate answer and data to the original reviewer. The current engine still compiles and validates the result and writes format 5. Changes to a question or program require the current two-file protocol.
+
+For archives in formats 2–4, `marr replay` and `marr findings` check the existing record without running the original research programs. Use the historical revision to reproduce the old sequence of roles and costs. The [archived evaluation](../evaluation/README.md) deliberately loads its pinned code in separate processes.
 
 ## Archive and resume
 

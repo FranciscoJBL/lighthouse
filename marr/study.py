@@ -5,59 +5,73 @@ from pathlib import Path
 import subprocess
 import sys
 
-from .examples import hypothesis_program
+from .config import ROLES
 from .kernel import encode, require
 from .proof import digest
 
 
-WITNESS_ROLES = ("adversary", "builder", "reviewer")
+# Only these published problem + program pairs use the original stdin schema.
+# Each canonical input digest maps to (builder/reviewer digest, archived hypothesis digest).
+# The latter identifies historical manuscripts without shipping the retired programs.
+PUBLISHED = {
+    # census-coverage
+    "c600e94782f470090c184d88bc3f41b3f85687f870566ef8bd8eaa8cd21aaf8e": (
+        "9b3ce5dde36d7bff779cdc9929e8bc726000a1383f46913f9aeb86021d7738c4",
+        "f57718f0669181aa673514433987167dd5a9622c87da3659bd12cfcfb3659634",
+    ),
+    # metro-interchanges
+    "ffc8e14add6d6f34fd73a250d375e1f0e7ea5cb01b2c5640cfdd510f0feeef67": (
+        "6a56c6041e299e83cfd266f6939e99207878f2f37033513e5023b5882878aff1",
+        "39db29acb6ff5039ed07a707b2543b3f27557e43e6f19b863d6b74acbb2dfcab",
+    ),
+    # chile-clock-hours
+    "aec18e2f6e199d6d9a3b9c03a47c6d4cb22e15be3a19292996566d77ded71c88": (
+        "bf8e886a9ac9f6762761bb2357141c902c6bce0756867ddcaf5c10a031c76b19",
+        "2e9d958e16cab7a53dc7195a7af1a23b2d7854b1140d297ca85a0dfcd059c4df",
+    ),
+}
 
 
-class Programs:
+def published_identity(directory):
+    data = json.loads((directory / "problem.json").read_text(encoding="utf-8"))
+    return PUBLISHED.get(digest(encode(data).encode()))
+
+
+class Researchers:
+    """Execute two separate trusted programs, using one protocol for all research."""
+
     offline = True
-    roles = ("hypothesizer", *WITNESS_ROLES)
 
-    def __init__(self, directory, mode="research"):
-        require(mode == "research", "Only research studies are supported")
+    def __init__(self, directory):
         self.directory = Path(directory).resolve(strict=True)
-        self.scripts = {r: self.directory / (r + ".py") for r in WITNESS_ROLES}
-        self.scripts["hypothesizer"] = hypothesis_program(self.directory)
-        self.fingerprints = {r: digest(p.read_bytes()) for r, p in self.scripts.items()}
-        require(len(set(self.fingerprints.values())) == len(self.roles),
-                "Supply different programs for hypothesis, challenge, construction and review")
+        self.scripts = {role: self.directory / (role + ".py") for role in ROLES}
+        self.published = None
+        if not any(path.exists() for path in self.scripts.values()):
+            self.published = published_identity(self.directory)
+            require(self.published, "Supply researcher.py and verifier.py for a new study")
+            self.scripts = {"researcher": self.directory / "builder.py", "verifier": self.directory / "reviewer.py"}
+        require(all(path.is_file() for path in self.scripts.values()), "Provide both researcher.py and verifier.py")
+        self.fingerprints = {k: digest(p.read_bytes()) for k, p in self.scripts.items()}
+        require(len(set(self.fingerprints.values())) == 2, "Use distinct researcher and verifier programs")
+        if self.published:
+            pair = "".join(self.fingerprints[role] for role in ROLES)
+            require(digest(pair.encode()) == self.published[0], "Published program changed. Use the current study protocol.")
 
     def settings(self):
-        return {"backend": "custom", "models": [p.name for p in self.scripts.values()] + ["unused"],
-                "roles": {**{r: p.name for r, p in self.scripts.items()},
-                          "director": "unused", "planner": "unused"},
-                "limits": {"max_tokens": 0, "max_subagents": 48, "max_retries": 1,
-                           "max_meta_depth": 0, "max_depth": 0, "max_subdivisions": 0}}
+        names = {k: p.name for k, p in self.scripts.items()}
+        return {"roles": names, "models": list(names.values()), "limits": {"max_tokens": 0}}
 
-    @staticmethod
-    def arguments(role, ctx):
-        arg = {"data": ctx["goal"]["data"]}
-        if ctx.get("phase") == "evidence":
-            return {"phase": "evidence", "goal": ctx["goal"], "evidence": ctx["evidence"]}
-        if "web" in ctx:
-            arg["web"] = ctx["web"]
-        if role == "hypothesizer":
-            arg.update(goal=ctx["goal"], failures=ctx["failures"], number=ctx["number"])
-        elif role == "reviewer":
-            # Blind to the upstream explanation, verdict, accusations and predicate.
-            arg["answer"] = ctx["answer"]
-        else:
-            arg["contract"] = ctx["contract"]
-        if "hypothesis" in ctx and role != "reviewer":
-            arg.update(hypothesis=ctx["hypothesis"], test=ctx["test"])
-        if role == "builder":
-            arg["previous"] = ctx["previous"]
-        if role in ("builder", "hypothesizer") and "strategy" in ctx:
-            arg["strategy"] = ctx["strategy"]
-        if role == "hypothesizer" and "tree" in ctx:
-            arg["tree"] = ctx["tree"]
-        if role != "reviewer" and "inbox" in ctx:
-            arg["inbox"] = ctx["inbox"]
-        return arg
+    def arguments(self, role, ctx):
+        if not self.published:
+            return ctx
+        # The active protocol sends a pinned contract separately from the goal.
+        source = {**ctx["goal"], "contract": ctx.get("contract")}
+        require(PUBLISHED.get(digest(encode(source).encode())) == self.published,
+                "Published programs can only check their original question")
+        inputs = {"data": ctx["goal"]["data"]}
+        if role == "verifier":
+            inputs["answer"] = ctx["candidate"]["answer"]
+        return inputs
 
     def ask(self, role, model, ctx):
         program = self.scripts[role]
@@ -71,45 +85,11 @@ class Programs:
             raise RuntimeError(f"{role} exceeded 90 seconds") from exc
         if proc.returncode:
             raise RuntimeError(f"{role} failed: {proc.stderr.decode('utf-8', 'replace')[-400:]}")
-        reply = json.loads(proc.stdout)
-        if role == "adversary":
-            require(type(reply) is dict and reply.get("probes"), "An audit needs at least one concrete challenge")
-        return reply
-
-class Researchers(Programs):
-    """Local v1 programs receive the same problem and verification contexts as model roles."""
-
-    roles = ("researcher", "verifier")
-
-    def __init__(self, directory):
-        self.directory = Path(directory).resolve(strict=True)
-        self.scripts = {role: self.directory / (role + ".py") for role in self.roles}
-        self.fingerprints = {k: digest(p.read_bytes()) for k, p in self.scripts.items()}
-        require(len(set(self.fingerprints.values())) == 2, "Use distinct researcher and verifier programs")
-
-    def settings(self):
-        names = {k: p.name for k, p in self.scripts.items()}
-        return {"roles": names, "models": list(names.values()), "limits": {"max_tokens": 0}}
-
-    @staticmethod
-    def arguments(role, ctx):
-        return ctx
+        return json.loads(proc.stdout)
 
 
 class Census(Researchers):
-    """Use the published construction and exhaustive enumeration in two isolated processes."""
-
-    def __init__(self, directory):
-        self.directory = Path(directory).resolve(strict=True)
-        self.scripts = {"researcher": self.directory / "builder.py", "verifier": self.directory / "reviewer.py"}
-        self.fingerprints = {k: digest(p.read_bytes()) for k, p in self.scripts.items()}
-
-    @staticmethod
-    def arguments(role, ctx):
-        inputs = {"data": ctx["goal"]["data"]}
-        if role == "verifier":
-            inputs["answer"] = ctx["candidate"]["answer"]
-        return inputs
+    """The optional pair-count prediction used by the offline demo."""
 
     def ask(self, role, model, ctx):
         result = super().ask(role, model, ctx)
