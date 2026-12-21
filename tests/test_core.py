@@ -3,7 +3,7 @@
 import asyncio
 import unittest
 from marr.config import Limits, Scope, config, Exhausted
-from marr.engine import Research
+from marr.legacy import Research
 from marr.kernel import Invalid, contract, verify
 from marr.meter import Ledger
 from marr.proof import Compiler, Verifier

@@ -55,6 +55,9 @@ def rule_for(level):
 
 def instructions(role, ctx):
     """The caller selects capabilities. A supplied data field cannot select a privileged role."""
+    if role in ("researcher", "verifier"):
+        from .decisions import guidance
+        return guidance(role, ctx)
     lines = [CORE]
     level = ctx.get("level", 0)
     if role == "hypothesizer":

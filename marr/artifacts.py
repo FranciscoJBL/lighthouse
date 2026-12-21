@@ -23,7 +23,7 @@ def filename(name):
 def relative(record):
     agent = record["agent"]
     require(type(agent) is str and re.fullmatch(r"[a-z]+-[1-9][0-9]{0,5}", agent)
-            and agent.split("-")[0] in ROLES, "Invalid attachment owner")
+            and agent.split("-")[0] in (*ROLES, "researcher", "verifier"), "Invalid attachment owner")
     return "artifacts/" + agent + "/" + filename(record["name"])
 
 

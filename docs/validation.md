@@ -1,45 +1,33 @@
 # Finding a way to check a claim
 
-A verification method must distinguish a satisfactory result from a relevant failure. MARR lets the missing method become the question. Keep the original success criterion fixed. A director can offer a check directly. When the gap persists, the same research loop can investigate how to close it. A formalization task uses positive and negative calibration cases. A recovered method also faces challenge and independent review against the original target.
+A validation method answers a question about evidence. How would a program distinguish a valid answer from a plausible failure? The investigator can supply that method directly or ask another problem to find one. A method problem can ask for its own validation. The same researcher and verifier protocol applies at each level.
 
-For example, a route through a network shows that travel is possible. A shorter route would defeat a claim of optimality. A useful check therefore needs evidence of a lower bound as well as a route. Finding that certificate format can help future work even when there is no accepted answer to the current question.
+A calibration tests a proposed method on positive cases and relevant negatives. Exceptions are inconclusive. Passing examples alone cannot prove the method captures the original question. The independent verifier must judge scope, assumptions and false positives. Each accepted method survives as a finding even if the parent never finishes.
 
 ## Inspect a run
 
 ```sh
-python -m marr findings RUN_DIR
+marr findings RESULTS
+marr replay PROBLEM_JSON RESULTS
+marr pin PROBLEM_JSON RESULTS NEW_PROBLEM_JSON
 ```
 
-This offline command checks the archive, rebuilds certificates and reruns recorded checks. Its exit code indicates whether inspection succeeded. Read `root_status` for the outcome of the research. Use `marr replay PROBLEM_JSON RUN_DIR` to check a successful root against your own copy of the question.
-
-New runs write `findings.json` alongside `report.json`. The index covers earlier trials and descendants of incomplete tasks. Follow each relative `report` path for the evidence and each node ID into the run record.
-
-| Entry | What the reader can conclude | What remains open |
-| --- | --- | --- |
-| Reviewed method | A proposed rule passed challenge and contract review for the recorded target. `rejected_example` records a definite rejection or a passed calibration with a negative case. | Coverage beyond the cases, the reviewer's judgment and the original answer |
-| Witness | A completed task has an executable certificate and a recorded proof review. The index identifies whether the criterion was pinned or proposed. | The parent claim and any scientific assumptions outside the check |
-| Unverified candidate | The task report can preserve it for inspection. It is excluded from the witness index. | All pending verification and review |
-
-The target fingerprint covers the exact problem, success criterion, data, level and nested context. The obligation fingerprint also covers the executable rule and format. A method records the verified dependencies and reported assumptions available at review. A witness records its own dependencies at completion. References retain the source run digest and node. Digests identify content. They cannot authenticate authorship or reproduce a reviewer's reasoning.
+Findings include completed witnesses and reviewed method problems across the graph. Replay requires a solved root. Pin exports a rule for human review before a separate run. Each solution records how its rule was obtained. An input rule is fixed. A proposed, imported or dependency-derived rule warrants particular scrutiny. A solved status reports the passing computation and independent acceptance within that scope.
 
 ## Use earlier work
 
-Only import an archive you have inspected. Supply these flags on a separately authorized run. The two imports are independent.
-
-| Flag | Match | Work still required |
-| --- | --- | --- |
-| `--reuse-methods RUN_DIR` | Same target and a reviewed method with a demonstrated rejection | Recheck counterexamples, challenge the proposed rule and review it independently. Establish the answer separately. |
-| `--reuse RUN_DIR` | Same target, method and format | Compile, verify and independently review the witness in the new run. |
-
-The first eligible match in import order is considered. A pinned input or a fresh explicit contract takes precedence over an imported method. A study always has a pinned input. A reused proposal stays conditional. A compilation failure, timeout or exception cannot demonstrate a rejection. Inspect the negative example for scientific relevance. Import historical counterexamples separately with `--regressions-from`.
-
-A damaged index, inconsistent review record or altered certificate stops import before any role call. Older successful archives retain their original replay path. Partial import requires an indexed run. The command never executes study programs or attachments from the archive.
+- `--resume RESULTS` restores a paused or abandoned investigation under a fresh allowance. The previous archive stays intact.
+- `--reuse RESULTS` imports replayed witnesses for matching problems and methods. Each use receives a new check and independent decision. V1 inputs include original evidence by digest.
+- `--reuse-methods RESULTS` offers reviewed methods from matching method problems. It cannot change a pinned rule.
+- `--regressions-from RESULTS/regressions.json` rechecks known false positives. Inspect the records first. Use `--dispute ID` to request independent reconsideration of a specific imported judgment. An unresolved negative blocks the proposed method.
 
 ## Executable methods
 
 Every contract has a `kind` and a nonempty `format`. A level-zero `python` contract also has a restricted boolean `predicate` on `data` and `answer`. Authors can request the grammar with `{"read":"formats"}`. Higher levels use `calibration` contracts containing 2 to 24 cases with `data`, `answer` and boolean `expected`. Both outcomes must occur. Nested calibration can test methods as answers.
 
-The second installed method is `{"kind":"shortest_path","format":"Route and integer lower bound"}`. Its scope is a finite directed graph with nonnegative integer weights.
+For a compact answer with a separate witness use `claim`. MARR passes the checker a bounded object containing `value`, `evidence` and `refs`. See the [factor example](protocol.md#researcher). Large files can support independent review by reference. A predicate that checks only a reference cannot establish the contents of that file. The frozen certificate format admits levels 0 through 12, with separate syntax, payload and computation bounds. Ordinary problem nesting is independent of these limits.
+
+The graph method is `{"kind":"shortest_path","format":"Route and integer lower bound"}`. Its scope is a finite directed graph with nonnegative integer weights.
 
 | Field | Meaning |
 | --- | --- |

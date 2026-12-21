@@ -4,25 +4,10 @@
   "models": [
     "local-model"
   ],
-  "roles": {
-    "director": "local-model",
-    "planner": "local-model",
-    "builder": "local-model",
-    "reviewer": "local-model",
-    "adversary": "local-model",
-    "hypothesizer": "local-model"
-  },
   "limits": {
-    "max_retries": 2,
-    "max_subdivisions": 10,
-    "max_meta_depth": 2,
-    "max_depth": 5,
     "max_agents": 6,
-    "max_repairs": 1,
-    "max_subagents": 48,
     "max_parallel": 3,
     "max_tokens": 32000,
-    "max_output_tokens": 1024,
-    "max_hypotheses": 3
+    "max_output_tokens": 1024
   }
 }

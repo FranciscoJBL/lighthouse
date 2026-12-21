@@ -23,8 +23,8 @@ def check(base):
     require(changed and all(f.startswith(folder.as_posix() + "/") for f in changed),
             "A research PR must contain exactly one study directory")
     result = json.loads((folder / "results/report.json").read_text(encoding="utf-8"))
-    require(result["version"] in (3, 4) and result.get("mode") == "research",
-            "New submissions require a research run with a hypothesis history")
+    require(result["version"] in (3, 4, 5) and result.get("mode") == "research",
+            "New submissions require a research record")
     tracked = set(git("ls-files", "--", folder.as_posix()).splitlines())
     require(not any(PRIVATE_DIRS.intersection(Path(f).parts) for f in tracked), "Private trace must stay local")
     for path in (folder / "results").rglob("*"):

@@ -9,7 +9,7 @@ import unittest
 from evaluation.metro import BOUND, Metro, challenge, project
 from marr.chat import BadResponse, decode_reply, instructions
 from marr.config import Scope, config
-from marr.engine import Research, meta_target
+from marr.legacy import Research, meta_target
 from marr.kernel import Invalid
 from marr.observe import Monitor, clean
 from marr.protocol import candidate, compact_goal, decision_fields, evidence_text, validate_reply

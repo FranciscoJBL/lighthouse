@@ -8,7 +8,7 @@ import unittest
 
 from evaluation.analysis import MASKS, contrasts
 from evaluation.metro import BOUND, Metro, challenge, greedy, project
-from marr.engine import Research
+from marr.legacy import Research
 from marr.kernel import verify
 from marr.replay import replay
 from marr.study import Programs

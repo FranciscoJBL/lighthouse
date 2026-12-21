@@ -18,9 +18,9 @@ Start with the behavior that should emerge. Check whether an existing rule or th
 
 ## Bring your own assistant
 
-Work from the repository root. [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md`. [Claude Code](https://code.claude.com/docs/en/memory) imports it through `CLAUDE.md` and [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) through `GEMINI.md`. Other assistants can read the same instructions explicitly. Check that the assistant understands the hypothesis and the review boundary before delegating work.
+Work from the repository root. [Codex](https://developers.openai.com/codex/guides/agents-md/) reads `AGENTS.md`. [Claude Code](https://code.claude.com/docs/en/memory) imports it through `CLAUDE.md` and [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) through `GEMINI.md`. Other assistants can read the same instructions explicitly. Check that the assistant understands the question and the review boundary before delegating work.
 
-A useful first request is “Read AGENTS.md and CONTRIBUTING.md. Inspect the source of my question. Propose a falsifiable test, a separate review method and a spending limit. Flag any missing permission or evidence before running anything.”
+A useful first request is “Read AGENTS.md and CONTRIBUTING.md. Inspect the source of my question. Propose a way to verify the answer, a separate review method and a spending limit. Flag any missing permission or evidence before running anything.”
 
 The checkout includes a project skill in both supported discovery paths. Codex and Gemini CLI read `.agents/skills/marr`. Claude Code reads `.claude/skills/marr`. Keep both SKILL.md files identical. A contributor in another project can install the same workflow with `marr skill --install .`.
 
@@ -43,7 +43,7 @@ Write `problem.json` with `problem`, `success`, optional `data` and an optional 
 
 ## Run one path
 
-**Local programs.** Supply a fixed rule and separate `hypothesizer.py`, `adversary.py`, `builder.py` and `reviewer.py` programs. Define the prediction and what could disprove it at step 0. Use a different algorithm for review. See the [role and file protocol](docs/protocol.md). Review all code and dependencies before running it.
+**Local programs.** Supply `researcher.py` and `verifier.py`. A hypothesis is optional. Preserve any given validation rule. Use a different algorithm for review. See the [role and file protocol](docs/protocol.md). Review all code and dependencies before running it.
 
 ```sh
 python -m marr study "$D" --out "$D/results"
@@ -55,7 +55,7 @@ python -m marr study "$D" --out "$D/results"
 python -m marr run "$D/problem.json" --config "$CONFIG" --out "$D/results"
 ```
 
-Use a fresh output directory for each run. Inspect the exit status before continuing. For verified or conditional results, run `python -m marr replay "$D/problem.json" "$D/results"`. A conditional result needs inspection of the rule before a separate pinned run. Include a concrete adversarial check in any successful submission. For an unresolved result, document the stopping condition. Operational errors must be corrected before submission.
+Use a fresh output directory for each run. Inspect the exit status before continuing. For solved results, run `python -m marr replay "$D/problem.json" "$D/results"`. Inspect the rule and its provenance. Use `marr findings "$D/results"` even when the parent remains open. Include a concrete adversarial check in any successful submission. For an unresolved result, document the stopping condition. Operational errors must be corrected before submission.
 
 ## Prepare the manuscript and human review
 
@@ -63,7 +63,7 @@ Disclose imported archives and counterexamples, decisions on disputed cases and 
 
 Inspect the [task tree and conversation history](docs/observability.md) locally. Keep `.marr/` and older private traces out of the PR. Check `tree.json`, the task reports and any excerpts for sensitive material. For a claim of prior consensus, inspect both sources, their independence, the scope of the claim and the review rationale. Disclose web queries and external costs in aggregate.
 
-Write `analysis.md` with a title and level-two headings `Abstract`, `Method`, `Results`, `Limitations` and `Sources`. Include the practical implication, testable prediction, negative evidence and scope. Explain what the certificate covers and what needs a fresh calculation. Disclose any local assistant or model use outside the ledger. Inspect every generated attachment. Files excluded by Git ignore rules need particular scrutiny. Never force-add sensitive evidence.
+Write `analysis.md` with a title and level-two headings `Abstract`, `Method`, `Results`, `Limitations` and `Sources`. Include the practical implication, any predictions, negative evidence and scope. Explain what the certificate covers and what needs a fresh calculation. Disclose any local assistant or model use outside the ledger. Inspect every generated attachment. Files excluded by Git ignore rules need particular scrutiny. Never force-add sensitive evidence.
 
 ```sh
 python -m marr paper "$D" --out "$D/REPORT.md"

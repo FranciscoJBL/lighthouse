@@ -12,7 +12,7 @@ from pathlib import Path
 
 from marr.config import Exhausted, Scope, config
 from marr.coordination import Alternatives, Knowledge, claims, obligation, target_id
-from marr.engine import Research
+from marr.legacy import Research
 from marr.kernel import Invalid
 from marr.meter import Ledger
 from marr.replay import replay

@@ -10,7 +10,7 @@ import unittest
 from marr.artifacts import Attachments, MAX_FILE, filename
 from marr.chat import Chat
 from marr.config import Limits, Scope, config
-from marr.engine import Research, Stop, feedback, normalized, propose, reconsider, trial_id
+from marr.legacy import Research, Stop, feedback, normalized, propose, reconsider, trial_id
 from marr.kernel import Invalid
 from marr.paper import manuscript, pull_request
 from marr.proof import digest

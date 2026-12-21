@@ -15,6 +15,8 @@ def fingerprint(value):
 def target_id(node):
     # A replacement contract must still pass the target's old counterexamples.
     goal = {k: v for k, v in node["goal"].items() if k != "contract"}
+    if "target" in node:
+        return fingerprint([node["level"], goal, node["target"]])
     return fingerprint([node["level"], goal])
 
 
@@ -41,6 +43,7 @@ class Knowledge:
 
     def __init__(self):
         self.certificates = {}
+        self.imported_evidence = {}
         self.methods = {}
         self.negatives = {}
         self.active_targets = set()
@@ -55,6 +58,25 @@ class Knowledge:
             record, inventory = checked_findings(path)
             source = fingerprint(record)
             self.imports.append(source)
+            if record["version"] == 5:
+                if path in witnesses:
+                    require(inventory["witnesses"], "Archive has no replayable witnesses")
+                    for row in inventory["witnesses"]:
+                        n = record["problems"][row["node"]]
+                        link = {**row, "run": source}
+                        key = obligation(n)
+                        if key not in self.certificates:
+                            blobs = {ref: (path / "knowledge" / ref).read_bytes() for ref in n["references"]}
+                            require(all(digest(raw) == ref for ref, raw in blobs.items()), "Changed evidence")
+                            self.imported_evidence[key] = (n["candidate"], blobs)
+                            self.certificates[key] = (link, n["answer"])
+                if path in rules:
+                    require(inventory["methods"], "No calibrated methods")
+                    for row in inventory["methods"]:
+                        target = row["target"]
+                        n = record["problems"][row["node"]]
+                        self.methods.setdefault(target_id(target), ({**row, "run": source}, n["answer"]))
+                continue
             nodes = {n["id"]: n for _, _, n, _ in entries(record["root"])}
             if path in witnesses:
                 require(inventory["witnesses"], "Archive has no replayable witnesses")

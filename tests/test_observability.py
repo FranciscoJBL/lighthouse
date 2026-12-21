@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 from marr.config import config, goal
-from marr.engine import Research
+from marr.legacy import Research
 from marr.evidence import Discovery, assess_review
 from marr.kernel import Invalid, encode
 from marr.observe import Monitor, PRIVATE, clean

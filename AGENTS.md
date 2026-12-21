@@ -14,9 +14,9 @@ Describe the behavior you want to observe. Check whether the existing rules alre
 
 ## Work within the delegated role
 
-- Start at step 0. Propose a testable hypothesis at every task boundary, including formalization. Read the previous hypotheses, rejection stages and diagnostics first. Preserve the question and explain how the next test addresses the failure.
-- Let the question determine the work. A first proposal can carry evidence, a candidate or a necessary dependency. Preserve unverified work and label a test proposed with its answer as exploratory. Correct malformed replies within the trial. See the [research objectives](docs/architecture.md#research-objectives).
-- An agent may assume multiple responsibilities unless doing so compromises the independence of a decision. Keep challenge, construction, verification and review independent. A human or agent that constructed a result must not approve it. Respect the run-wide `max_agents` limit and count every actual call against `max_subagents`.
+- Treat each problem as a question with a success criterion. Seek the truth in either direction. Use a hypothesis when useful. Learn from previous attempts and their diagnostics.
+- Resolve what you can directly. Investigate a missing prerequisite or validation method with the same process. Explain a dead end and preserve evidence by reference. See [research objectives](docs/architecture.md#research-objectives).
+- An agent may assume multiple responsibilities unless doing so compromises the independence of a decision. The researcher owns its dependencies. A separate verifier judges a passing candidate. Respect shared token and plan budgets, `max_agents` and `max_parallel`. Ask before authorizing another round.
 - A coding assistant may author programs, inspect evidence or draft prose. Disclose what you did. A single chat playing multiple roles is insufficient evidence of independent review.
 - Respect model allowlists and shared budgets. Do not start a paid run or expose source data to an external model without authorization. Never publish credentials, raw private conversations or confidential inputs.
 - Keep both `.marr/` and legacy private traces local. Inspect `tree.json` before sharing. With search enabled, send only public queries, cite retrieved records and follow the [evidence policy](docs/observability.md). A prior solution requires separate review. Never infer consensus from a model's confidence.
