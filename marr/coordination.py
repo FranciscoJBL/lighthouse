@@ -141,10 +141,14 @@ class Alternatives:
         self.queues = {}
         self.seen = set()
 
-    def offer(self, task, node, agent, idea):
+    @staticmethod
+    def validate(idea):
         require(type(idea) is dict and set(idea) == {"strategy", "test"}
                 and all(type(v) is str and 0 < len(v.strip()) <= 1024 for v in idea.values()),
                 "An alternative needs a strategy and a distinguishing test")
+
+    def offer(self, task, node, agent, idea):
+        self.validate(idea)
         key = (task, " ".join(idea["strategy"].casefold().split()))
         if key in self.seen:
             return None

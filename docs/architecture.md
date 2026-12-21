@@ -4,23 +4,42 @@ MARR technical report · Version 0.9.0 · December 2026
 
 ## Abstract
 
-A successful computation can answer the wrong question. MARR keeps the question, criterion, candidate answer and review decision as distinct records. Its central design choice is to freeze the criterion before construction and to test that criterion with an adversary. An independent verifier executes a certificate against the recorded input. A reviewer can still reject a mechanically valid answer. This report describes what a reader can reproduce, which judgments remain open and how a result reaches human review.
+A successful computation can answer the wrong question. MARR keeps the question, criterion, candidate answer and review decision as distinct records. The original success criterion remains fixed. An executable check may follow exploration. An adversary challenges it before acceptance. An independent verifier executes a certificate against the recorded input. A reviewer can still reject a mechanically valid answer. This report describes what a reader can reproduce, which judgments remain open and how a result reaches human review.
 
 ## Design principle
 
 Prefer general rules from which useful behavior can emerge. Before requiring a new sequence of actions, identify the desired outcome and ask whether existing constraints already suffice or whether one can be removed. Test a proposed rule against interactions with the rest of the system. Prescribe the behavior directly when a simpler rule cannot provide the required reliability. Verification, independent review, data boundaries and spending limits remain explicit guarantees.
 
+## Research objectives
+
+**Maximize independently verifiable knowledge within a finite budget, allowing the complexity of the investigation to emerge from the problem itself.**
+
+| Objective | Observable behavior |
+| --- | --- |
+| Rigor | Accepted answers survive an executable check and independent decisions. Replay identifies what the certificate establishes. |
+| Recursion | A missing result or a missing method of verification can become a research question. |
+| Proportionality | An easy problem can finish directly, even with generous limits. |
+| Autonomy | Agents choose the method and identify what they need to learn. |
+| Efficiency | Each request receives the material needed for the immediate decision. Unused capacity stays available. |
+| Adaptability | A format error invites correction. A counterexample informs the next scientific attempt. |
+| Accumulation | Prior failures, verified witnesses and confirmed counterexamples can inform later work. |
+| Transparency | Readers can distinguish exploratory tests, accepted answers, assumptions, costs and unfinished work. |
+
+## Five rules for the framework
+
+1. The objective and its success criterion must remain unchanged throughout the investigation.
+2. An unresolved verification obligation may block acceptance, but must not block exploration.
+3. Any unresolved question necessary to establish a result may become an investigation of its own.
+4. An agent may assume multiple responsibilities unless doing so compromises the independence of a decision.
+5. Request additional work only when it can resolve an outstanding uncertainty or satisfy an unmet obligation.
+
+These rules guide the design of the engine. Each role sees a short description of its own decision. The engine enforces budgets, provenance and the separation of decisions.
+
 ## The unit of work
 
-MARR takes a question, a success criterion and optional data. The same rule governs the root, each dependency and each attempt to discover a criterion. Start at step 0 with a hypothesis and an observation that could disprove it. Keep the question fixed while the approach changes.
+Every task starts at step 0 with a hypothesis and an observation that could disprove it. A researcher can include a candidate and evidence immediately. If a check is available, the engine can proceed directly to challenge, compilation, verification and review. If a necessary question remains, the researcher can ask it before choosing a check. Each dependency receives its parent's hypothesis, test and reason for asking. A parent must still establish its own result after receiving those answers.
 
-| Stage | Decision |
-| --- | --- |
-| 0 · Hypothesis | What do we predict, how could it fail and what did earlier trials teach us? |
-| 1 · Formalization | Can a check express the original goal? Preserve any supplied criterion. |
-| 2 · Decomposition | Which dependencies are necessary and affordable? Each starts at step 0. |
-| 3 · Verification | Does the candidate pass the executable criterion and independent review? Repair it under the same rule if possible. |
-| 4 · Reporting | Record the answer, prediction outcome and limitations separately. For a retryable failure, return to step 0 within the remaining budget. |
+A hypothesis submitted with an answer is exploratory. A passing test in that situation can describe the witness but carries no evidence of advance prediction. Independently pinned studies retain their separate hypothesis and construction programs.
 
 The hypothesis agent receives the earlier propositions, proposed tests, statuses, failure stages, reasons and attempt diagnostics for the same task. Case and whitespace differences cannot turn an identical proposal into a fresh trial. Detecting paraphrases still depends on the agent and reviewer. The default cap is three proposals per task, including the first. The director can tighten a local cap. Descendants cannot increase an inherited allowance.
 
@@ -28,7 +47,7 @@ Failure to find a candidate says something about a particular method and budget.
 
 ## Two execution paths
 
-**Open investigation.** A director proposes a boolean predicate for the requested outcome. If the translation fails, a bounded meta-task seeks an executable contract. It uses positive and negative cases chosen before candidate construction. An exception cannot count as a successful negative classification. A planner may create dependent subproblems. Siblings can run concurrently, but every dependency must succeed and the parent must still satisfy its own rule.
+**Open investigation.** A director proposes a boolean predicate for the requested outcome. When the director identifies an obstacle without a candidate, a researcher can explore it, request dependencies or offer a candidate. New evidence can inform a revised check. A bounded formalization task can then seek a contract that classifies positive and negative examples. An exception cannot count as a successful negative classification. The recovered contract faces its own challenge and review on the original target. A check designed in light of a candidate can overfit it. A proposed root criterion always yields at most a conditional result, pending human review and a separate pinned run.
 
 **Pinned computational study.** An investigator defines the question, source snapshot and predicate before running separate programs. A hypothesis program proposes the prediction before the answer is computed. The adversary challenges the rule, the builder computes a witness and the reviewer checks it by another method. This route skips model-driven planning and discovery. It is appropriate for a bounded empirical question whose criterion can already be stated precisely. The program path records executable fingerprints and runs with an HTTP token allowance of zero.
 
@@ -44,7 +63,7 @@ Failing to find a counterexample only describes the search performed. It does no
 
 An agent may assume multiple responsibilities unless doing so compromises the independence of a decision. MARR assigns each responsibility to one agent for the whole run. The adversary looks for false positives. The reviewer judges the legitimacy of any passing challenge and evaluates the proposed rule and final witness. These decisions require separate agents because the reviewer can judge work produced by both the researcher and the adversary.
 
-The [assignment policy](protocol.md#sharing-responsibilities) preserves model choices across retries, concurrent children and formalization tasks. Each model request still starts with isolated context. Sharing an agent permits an adjacent pair of responsibilities to share a response. It never opens a private channel to a judge. A single model can still make correlated errors across separate invocations. Set `distinct_reviewer_model` to require a different reviewer model ID.
+The [assignment policy](protocol.md#sharing-responsibilities) preserves model choices across retries, concurrent children and formalization tasks. Each model request still starts with isolated context. Responsibilities with the same author and inputs can share a response. It never opens a private channel to a judge. A single model can still make correlated errors across separate invocations. Set `distinct_reviewer_model` to require a different reviewer model ID.
 
 The compiler packages the input, predicate and witness with a restricted interpreter. The verifier rebuilds the expected bytes before launching a separate Python process. The interpreter permits exact integer arithmetic, comparisons, indexing, bounded generators and named aggregates. It excludes arbitrary imports and method calls. Its limits include 300,000 evaluation steps, 4,096-bit integers and ranges of at most 100,000 elements.
 
@@ -62,7 +81,7 @@ Every trial records its own solution outcome, witness-level prediction result, l
 
 The orchestrator records the explicit data passed between roles. Each entry identifies its task, depth, invocation, sender, recipient and place in the sequence. A directed transfer can be part of a request that is already counted. A note can reach a later role in the same trial without spawning a new agent. The two independent checks cannot receive such notes.
 
-The same sequence captures changes to tasks and hypotheses. A local HTML viewer follows it live or reconstructs the state at a selected point in time. The engine publishes the current tree as JSON and shares a bounded view with the hypothesis generator. Earlier trials remain attached to their task. A private conversation log, the public task inventory and a replayable certificate serve different purposes. Certificate replay never depends on access to a conversation.
+The same sequence captures changes to tasks and hypotheses. A local HTML viewer follows it live or reconstructs the state at a selected point in time. The engine publishes the current tree as JSON. Model authors can request a bounded view. Local hypothesis programs still receive it automatically. Earlier trials remain attached to their task. A private conversation log, the public task inventory and a replayable certificate serve different purposes. Certificate replay never depends on access to a conversation.
 
 ## Recognizing a prior solution
 
@@ -89,6 +108,21 @@ Chat invocations reserve capacity against a shared token allowance before dispat
 [Subscription runs](subscriptions.md) share the call tree and token ledger. One role at a time runs through a native Codex or Claude Code CLI. The engine reads account usage before and after each call, takes the largest window change per provider and sums those changes. This prevents double counting overlapping windows on a single plan. The user can opt into call and token limits alone. A quota observation can include concurrent work outside MARR or lag behind actual usage. Thresholds stop subsequent dispatch and cannot interrupt work already billed. The ledger therefore reports observed percentage points separately from tokens and API charges.
 
 Before starting a group of dependencies, the parent reserves its closing calls and each sibling's minimum. Chat and subscription runs also hold the known portions of closing request envelopes. A run can still stop if future input grows or additional work becomes necessary. Reservations expire when the group returns, including after an error. See [admission costs](coordination.md#b-delegate-only-the-surplus) for the calculation.
+
+## Proportionality check
+
+The [local integration test](../tests/test_proportional.py) combines a greedy prediction with a dynamic programming solution on the published Metro graph. A separate program challenges the pinned rule. An independent reviewer enumerates the station subsets.
+
+| Maximum depth | Agent ceiling | Call ceiling | Calls used | Agents used | Subdivisions |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 3 | 8 | 3 | 3 | 0 |
+| 2 | 6 | 30 | 3 | 3 | 0 |
+| 5 | 20 | 100 | 3 | 3 | 0 |
+| 10 | 100 | 500 | 3 | 3 | 0 |
+
+All four certificates replayed with the same digest. The greedy prediction still failed for double coverage. A second policy divided the actual graph question by multiplicity. Another check deliberately capped the run before review. The report retained the candidate with no accepted answer. A test of recursive formalization used a real false positive against the incidence bound. Increasing depth from zero to one let a subtask recover a rule for the same witness, yielding a conditional result.
+
+Run `python -m unittest discover -s tests -p 'test_proportional.py' -v`. These local algorithms test which paths the protocol supports. They provide no estimate of how often an autonomous model will select a path, its token savings or its subscription cost.
 
 ## An observed failure and recovery
 

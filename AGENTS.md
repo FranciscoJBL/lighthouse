@@ -15,6 +15,7 @@ Describe the behavior you want to observe. Check whether the existing rules alre
 ## Work within the delegated role
 
 - Start at step 0. Propose a testable hypothesis at every task boundary, including formalization. Read the previous hypotheses, rejection stages and diagnostics first. Preserve the question and explain how the next test addresses the failure.
+- Let the question determine the work. A first proposal can carry evidence, a candidate or a necessary dependency. Preserve unverified work and label a test proposed with its answer as exploratory. Correct malformed replies within the trial. See the [research objectives](docs/architecture.md#research-objectives).
 - An agent may assume multiple responsibilities unless doing so compromises the independence of a decision. Keep challenge, construction, verification and review independent. A human or agent that constructed a result must not approve it. Respect the run-wide `max_agents` limit and count every actual call against `max_subagents`.
 - A coding assistant may author programs, inspect evidence or draft prose. Disclose what you did. A single chat playing multiple roles is insufficient evidence of independent review.
 - Respect model allowlists and shared budgets. Do not start a paid run or expose source data to an external model without authorization. Never publish credentials, raw private conversations or confidential inputs.

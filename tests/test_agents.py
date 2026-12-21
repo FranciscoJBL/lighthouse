@@ -37,9 +37,9 @@ class AgentLimits(unittest.TestCase):
     def test_assignment_keeps_independent_decisions_and_model_pins(self):
         cfg = config({})
         self.assertEqual(cfg["limits"]["max_agents"], len(ROLES))
-        for limit in range(3, 7):
+        for limit in (3, 4, 5, 6, 20, 100):
             owners = assign_agents(cfg["roles"], limit)
-            self.assertEqual(len(set(owners.values())), limit)
+            self.assertEqual(len(set(owners.values())), 3)
             for role in ("adversary", "reviewer"):
                 self.assertEqual(list(owners.values()).count(owners[role]), 1)
         for value in (True, -1, 3.5, "3", 10001):
@@ -71,11 +71,13 @@ class AgentLimits(unittest.TestCase):
         engine.monitor.pending[node["id"]] = {"builder": [{"text": SOURCE["success"]}]}
         self.assertIsNone(engine.companion(node, "planner"))
 
-    def execute(self, problem, agents, **limits):
+    def execute(self, problem, agents, *, separate=False, **limits):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "run"
         settings = {"limits": {"max_tokens": 0, "max_hypotheses": 1, **limits}}
+        if separate:
+            settings.update(models=list(ROLES), roles={r: r for r in ROLES})
         result = asyncio.run(Research(settings, agents=agents, output=path).run(problem))
         if result["status"] in ("verified", "conditional"):
             self.assertEqual(replay(problem, path)["answer"], result["root"]["answer"])
@@ -84,7 +86,7 @@ class AgentLimits(unittest.TestCase):
 
     def test_fewer_calls_preserve_counterexample_repair_and_independent_review(self):
         task = project(SOURCE, SOURCE["data"]["requirements"][0])
-        separate, _ = self.execute(task, self.solver())
+        separate, _ = self.execute(task, self.solver(), separate=True)
         shared, path = self.execute(task, self.solver(), max_agents=3)
         self.assertEqual(shared["status"], "conditional")
         self.assertEqual(shared["root"]["answer"], separate["root"]["answer"])

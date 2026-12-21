@@ -27,7 +27,8 @@ The planner receives `delegation` with the closing call count (`finish`), reserv
 | Ordinary child with a proposed contract, including its hypothesis | 7 |
 | Formalization child | Ordinary child plus 2 for checking the target |
 | Parent after ordinary subdivision | 2 for construction and review |
-| Parent after delegating formalization | 3, including planning |
+| Parent delegating before its rule is checked | 2 for construction and review, plus 1 for a pinned rule or 3 for a proposed rule |
+| Parent after delegating formalization | 2, plus 1 if planning is still needed |
 | Parent that is itself a formalization task | Add 2 for checking its target |
 
 A research task that has already spent five of 48 calls can allocate at most five ordinary children. Six would require 42 calls plus two for the parent, exceeding the 43 that remain. Admission assumes fresh work. It does not bank hypothetical savings from reuse. The group is rejected as exhausted when a local cap or the shared limit is insufficient. The engine never silently drops required dependencies.
@@ -82,7 +83,7 @@ The engine derives `claims` independently for each trial. These fields can coexi
 | `literature` | Claims and confidence assessments from the [separate source review](observability.md#search-and-evidence). |
 | `assumptions` | Unverified premises with the sender identifier. |
 
-A level-zero hypothesizer may include `check`, a restricted predicate on `data` and `answer`, before construction. It is evaluated independently on the accepted witness. An evaluation error is inconclusive. A false prediction cannot invalidate a witness that satisfies the original criterion. A true prediction cannot establish the whole hypothesis. If no accepted witness or executable prediction exists, the prediction stays untested.
+A level-zero hypothesizer may include `check`, a restricted predicate on `data` and `answer`. A test proposed alongside a candidate is marked exploratory. It is evaluated independently on the accepted witness. An evaluation error is inconclusive. A false prediction cannot invalidate a witness that satisfies the original criterion. A true prediction cannot establish the whole hypothesis. If no accepted witness or executable prediction exists, the prediction stays untested.
 
 Any role may report up to eight `assumptions` per response. A source-backed claim does not promote an assumption or a hypothesis to verified. The existing 3/3 literature threshold still requires separate review.
 

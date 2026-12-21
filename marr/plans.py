@@ -6,7 +6,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 
-from .chat import BadResponse, Chat
+from .chat import BadResponse, Chat, decode_reply
 from .config import Exhausted
 from .quota import Allowance, snapshot, window
 
@@ -168,7 +168,7 @@ class Plan:
     @staticmethod
     def parse(envelope):
         try:
-            return json.loads(envelope["text"])
+            return decode_reply(envelope["text"])
         except (TypeError, ValueError):
             raise BadResponse("Expected one JSON role response from the CLI") from None
 

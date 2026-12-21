@@ -34,7 +34,7 @@ def entries(node, folder="tasks", label="Central problem", depth=0):
 
 
 def outcome_text(node):
-    if node["status"] == "failed" and node["attempts"]:
+    if node["status"] == "failed" and node["attempts"] and not node.get("stop_kind"):
         stages = {"review": "independent review", "verify": "executable verification",
                   "compile": "compilation"}
         last = node["attempts"][-1]
@@ -55,6 +55,22 @@ def mini(node, folder, status):
                        ("explanation", "Argument")):
         if key in node:
             body.extend(["", "## " + title, "", inline(node[key])])
+    if node.get("exploration"):
+        body.extend(["", "## Exploration", "", inline(node["exploration"]["obstacle"])])
+        if "evidence" in node["exploration"]:
+            body.extend(["", inline(node["exploration"]["evidence"])])
+    if node.get("hypothesis_timing") == "co_proposed":
+        body.extend(["", "The hypothesis and candidate were proposed together. This test is exploratory."])
+    if "unverified_candidate" in node:
+        pending = node["unverified_candidate"]
+        body.extend(["", "## Unverified candidate", "", inline(pending["explanation"]), "",
+                     "    " + json.dumps(pending["answer"], ensure_ascii=False)])
+    if "stop_kind" in node:
+        body.extend(["", "Stop reason · " + inline(node["stop_kind"])])
+    if "protocol_errors" in node:
+        body.extend(["", "## Protocol diagnostics", "", f'Repair calls · {node.get("repairs", 0)}', ""])
+        for error in node["protocol_errors"]:
+            body.append(f'- {inline(error["role"])} · {inline(error["reason"])}')
     for entry in node.get("evidence", []):
         body.extend(["", "## Prior evidence", "",
                      f'**{inline(entry["confidence"])} · {entry["score"]}/3** · {inline(entry["claim"])}',

@@ -89,6 +89,8 @@ def usage_text(usage):
            if usage.get("web_provider") else "")
     reuse = f"{value('reused')} reused certificates. " if "reused" in usage else ""
     agents = f"{value('agents')} agents · " if "agents" in usage else ""
+    if usage.get("repairs"):
+        agents += f"{value('repairs')} protocol repair calls · "
     if "subscription" in usage:
         sub = usage["subscription"]
         points = sub.get("points")
@@ -127,6 +129,10 @@ def record(directory, data, result, notes):
         for n in [*root["prior"], root]:
             lines.append(f'- **{n["id"]}** · {inline(n.get("hypothesis", "No proposal"))} '
                          f'({n["status"]}) — {outcome_text(n)}')
+            if n.get("hypothesis_timing") == "co_proposed":
+                lines.append("  - Exploratory test. The hypothesis and candidate were proposed together.")
+            if "unverified_candidate" in n:
+                lines.append("  - The task report retains an unverified candidate for further work.")
         lines.extend(["", "Failure to solve the task does not by itself refute the proposed hypothesis."])
         if "claims" in root:
             lines.extend(["", "Prediction check on the selected witness · " +
