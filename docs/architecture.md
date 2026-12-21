@@ -18,6 +18,7 @@ Prefer general rules from which useful behavior can emerge. Before requiring a n
 | --- | --- |
 | Rigor | Accepted answers survive an executable check and independent decisions. Replay identifies what the certificate establishes. |
 | Recursion | A missing result or a missing method of verification can become a research question. |
+| Discovery of validation methods | A check that distinguishes success from a relevant failure can survive independently of the answer it was designed to test. |
 | Proportionality | An easy problem can finish directly, even with generous limits. |
 | Autonomy | Agents choose the method and identify what they need to learn. |
 | Efficiency | Each request receives the material needed for the immediate decision. Unused capacity stays available. |
@@ -29,7 +30,7 @@ Prefer general rules from which useful behavior can emerge. Before requiring a n
 
 1. The objective and its success criterion must remain unchanged throughout the investigation.
 2. An unresolved verification obligation may block acceptance, but must not block exploration.
-3. Any unresolved question necessary to establish a result may become an investigation of its own.
+3. Any unresolved requirement for establishing a claim may itself become a research question.
 4. An agent may assume multiple responsibilities unless doing so compromises the independence of a decision.
 5. Request additional work only when it can resolve an outstanding uncertainty or satisfy an unmet obligation.
 
@@ -47,9 +48,17 @@ Failure to find a candidate says something about a particular method and budget.
 
 ## Two execution paths
 
-**Open investigation.** A director proposes a boolean predicate for the requested outcome. When the director identifies an obstacle without a candidate, a researcher can explore it, request dependencies or offer a candidate. New evidence can inform a revised check. A bounded formalization task can then seek a contract that classifies positive and negative examples. An exception cannot count as a successful negative classification. The recovered contract faces its own challenge and review on the original target. A check designed in light of a candidate can overfit it. A proposed root criterion always yields at most a conditional result, pending human review and a separate pinned run.
+**Open investigation.** A director proposes an executable method for the requested outcome. When the director identifies an obstacle without a candidate, a researcher can explore it, request dependencies or offer a candidate. New evidence can inform a revised check. A bounded formalization task can then seek a contract that classifies positive and negative examples. An exception cannot count as a successful negative classification. The recovered contract faces its own challenge and review on the original target. A check designed in light of a candidate can overfit it. A proposed root criterion always yields at most a conditional result, pending human review and a separate pinned run.
 
 **Pinned computational study.** An investigator defines the question, source snapshot and predicate before running separate programs. A hypothesis program proposes the prediction before the answer is computed. The adversary challenges the rule, the builder computes a witness and the reviewer checks it by another method. This route skips model-driven planning and discovery. It is appropriate for a bounded empirical question whose criterion can already be stated precisely. The program path records executable fingerprints and runs with an HTTP token allowance of zero.
+
+## When the method is the finding
+
+A verification method must distinguish a satisfactory result from a relevant failure. The existing research loop can investigate that distinction. The researcher can propose a check immediately, seek a missing measurement or investigate a way to certify an answer. Each path has the same budget and independence requirements. A simple pinned question needs no discovery stage.
+
+Consider a claim about a material under load. An investigator might discover a way to compare a prediction against held-out measurements with a specified error tolerance. The method can be challenged using a prediction that misses the tolerance on a relevant sample. A missing measurement leaves the empirical claim open. With data, a replay can establish agreement on that sample. The choice of tolerance, instrument quality and generalization to other conditions remain scientific judgments.
+
+The [method inventory](validation.md) records the target, assumptions, dependencies and basis for review. A rule can be reviewed before a witness exists. A verified formalization subtask shows that its answer passed a calibration. A successful parent additionally needs a witness that passes the resulting rule and independent review.
 
 ## The acceptance boundary
 
@@ -65,9 +74,9 @@ An agent may assume multiple responsibilities unless doing so compromises the in
 
 The [assignment policy](protocol.md#sharing-responsibilities) preserves model choices across retries, concurrent children and formalization tasks. Each model request still starts with isolated context. Responsibilities with the same author and inputs can share a response. It never opens a private channel to a judge. A single model can still make correlated errors across separate invocations. Set `distinct_reviewer_model` to require a different reviewer model ID.
 
-The compiler packages the input, predicate and witness with a restricted interpreter. The verifier rebuilds the expected bytes before launching a separate Python process. The interpreter permits exact integer arithmetic, comparisons, indexing, bounded generators and named aggregates. It excludes arbitrary imports and method calls. Its limits include 300,000 evaluation steps, 4,096-bit integers and ranges of at most 100,000 elements.
+The compiler packages the input, method and witness with a trusted checker. The built-in methods include a restricted interpreter and a graph certificate checker. The verifier rebuilds the expected bytes before launching a separate Python process. The interpreter permits exact integer arithmetic, comparisons, indexing, bounded generators and named aggregates. It excludes arbitrary imports and method calls. Its limits include 300,000 evaluation steps, 4,096-bit integers and ranges of at most 100,000 elements.
 
-The verifier and compiler share the kernel. A defect in that kernel can affect both. Study review therefore receives the original data and answer without the construction rationale. Separate processes improve isolation of state but do not prove independence of authorship or source quality. Trusted study programs execute with the operator's permissions. They require code review.
+The verifier and compiler share the kernel and installed method implementations. A defect in that kernel can affect both. Study review therefore receives the original data and answer without the construction rationale. Separate processes improve isolation of state but do not prove independence of authorship or source quality. Trusted study programs execute with the operator's permissions. They require code review.
 
 ## How the rules interact
 
@@ -97,7 +106,7 @@ An agent may return text or arbitrary bytes encoded in base64. The engine writes
 
 ## What replay repeats
 
-Replay checks the archived input, reconstructs the certificate, reevaluates recorded probes and verifies the accepted witness. For version 3 and 4 records it also checks the task reports, artifact inventory and digests of archived proofs. Version 4 also checks the regression inventory, scope of predictions and certificate links. Failed trials are preserved for inspection. Replay evaluates the selected solution path. It does not repeat the original data collection, model judgments or scientific peer review. Independent replication requires a fresh computation, comparison with the primary source and inspection of the assumptions. Program fingerprints detect changes relative to a recorded run. They do not authenticate a publisher.
+Replay checks the archived input, reconstructs the certificate, reevaluates recorded probes and verifies the accepted witness. For version 3 and 4 records it also checks the task reports, artifact inventory and digests of archived proofs. Version 4 also checks the regression inventory, scope of predictions and certificate links. Failed trials are preserved for inspection. Archives with a findings index also recheck completed work outside the selected solution path. The separate `marr findings` command can inspect these records even when the root failed. It does not repeat the original data collection, model judgments or scientific peer review. Independent replication requires a fresh computation, comparison with the primary source and inspection of the assumptions. Program fingerprints detect changes relative to a recorded run. They do not authenticate a publisher.
 
 Each study has an editorial report and a separate technical log. The manuscript generator requires successful replay for a positive or conditional claim. For unresolved work it checks the archive and labels the outcome explicitly. Local study submissions also require a match between the recorded program fingerprints and the submitted programs. Narrative claims and figures remain the author's responsibility. The publication unit is one branch and one human-readable pull request. Integration is a human decision.
 
@@ -107,7 +116,7 @@ Chat invocations reserve capacity against a shared token allowance before dispat
 
 [Subscription runs](subscriptions.md) share the call tree and token ledger. One role at a time runs through a native Codex or Claude Code CLI. The engine reads account usage before and after each call, takes the largest window change per provider and sums those changes. This prevents double counting overlapping windows on a single plan. The user can opt into call and token limits alone. A quota observation can include concurrent work outside MARR or lag behind actual usage. Thresholds stop subsequent dispatch and cannot interrupt work already billed. The ledger therefore reports observed percentage points separately from tokens and API charges.
 
-Before starting a group of dependencies, the parent reserves its closing calls and each sibling's minimum. Chat and subscription runs also hold the known portions of closing request envelopes. A run can still stop if future input grows or additional work becomes necessary. Reservations expire when the group returns, including after an error. See [admission costs](coordination.md#b-delegate-only-the-surplus) for the calculation.
+Before starting a group of dependencies, the parent reserves its closing calls and each sibling's minimum. Chat and subscription runs also protect each child’s first request and the known portions of pending parent requests. If a candidate only awaits a check, the parent reserves for its review including the candidate, without reserving another construction. A run can still stop if future input grows or additional work becomes necessary. Reservations expire when the group returns, including after an error. See [admission costs](coordination.md#b-delegate-only-the-surplus) for the calculation.
 
 ## Proportionality check
 

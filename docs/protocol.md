@@ -42,6 +42,10 @@ A provider can omit all optional fields and continue through the separate reques
 
 When a dependency is requested, the parent waits for all child results and asks for synthesis. A premature answer cannot substitute for that work. A pending note for a second responsibility can require a separate request. A joint reply uses one call and one output allowance. Every accepted result still needs a challenged rule, a certificate, verification and independent review.
 
+## Validation methods
+
+The same contract field selects an installed [validation method](validation.md#executable-methods). A director can identify an obstacle instead of supplying a rule. A formalization task starts at step 0 and seeks a method that accepts a satisfactory result and rejects a relevant failure. A method can earn a `validation` record before any answer is approved. `method_source` identifies a rechecked import. Neither field authorizes bypassing proof review.
+
 ## Exploration and context
 
 An author can supply `evidence` as a nonempty string, JSON object or array. The limit is 12,000 characters after trimming text or serializing structured evidence as compact, sorted JSON with ASCII escapes. The engine keeps the existing text `explanation` field for review and archives. Decode that field with a JSON parser to recover structured evidence. When both fields are present, the explicit `explanation` takes precedence. Use [artifacts](#attaching-files) for larger files. Source code in evidence stays inert. A valid representation makes a candidate available for checking and confers no verification status.
@@ -68,7 +72,7 @@ The diagnostic category lives in `stop_kind`. A pending `unverified_candidate` s
 
 ## Coordination fields
 
-- A planner receives `delegation` with `finish`, `per_child`, `affordable` and `parent_tokens`. This is a limit on delegation at planning time. The engine rechecks actual capacity before dispatch.
+- A planner receives `delegation` with `finish`, `per_child`, `affordable`, `parent_tokens` and `opening_tokens`. This is a limit on delegation at planning time. The engine rechecks actual capacity before dispatch.
 - A final reply from any role can include `alternative` with two nonempty strings, `strategy` and `test` (up to 1,024 characters each). A subsequent builder repair or hypothesis call can receive `strategy` with the same fields plus `sender` and `trial`. Each proposal is delivered at most once within its task.
 - Any final reply can include `assumptions`, a list of up to eight nonempty strings of at most 1,024 characters each.
 - At level zero a hypothesis reply can add `check`, a separate predicate string over `answer` and `data`. The engine evaluates it only on an accepted witness. Keep the ordinary `hypothesis` and `test` fields even when supplying a check.
@@ -94,6 +98,7 @@ Paths below are relative to `problems/<slug>/results/`. Each task can recursivel
 | --- | --- |
 | `report.json`, `events.jsonl`, `report.html` | Run record, chronological events and offline log. |
 | `tree.json` | Current task and hypothesis state, including prior evidence when available. |
+| `findings.json` | Reviewed methods and checked witnesses, with separate statuses, assumptions and dependencies. See [offline inspection](validation.md#inspect-a-run). |
 | `regressions.json` | Target-scoped negative cases, including the candidate, judgment and fingerprint. Inspect before import or publication. |
 | `.marr/` | Private message journal and interactive replay. Excluded from submissions. |
 | `proofs/` | Compiled certificates with distinct task and attempt identifiers. |

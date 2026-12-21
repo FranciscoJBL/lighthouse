@@ -25,7 +25,7 @@ CANDIDATE = __version__ == "0.6.0"
 class WithoutHolds(Research):
     """Local B ablation. Preserve the hard call cap. The fixed planner ignores capacity hints."""
 
-    def delegation(self, node, scope, branches, meta=False, before_rule=False):
+    def delegation(self, node, scope, branches, meta=False, before_rule=False, tasks=None):
         return nullcontext()
 
 

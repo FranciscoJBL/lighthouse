@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .artifacts import MAX_FILE, MAX_RUN, relative
 from .config import Limits
-from .coordination import check_link, claims
+from .coordination import check_link, claims, obligation, support, target_id
 from .engine import normalized, trial_id
 from .kernel import encode, require
 from .proof import digest, proof_path
@@ -31,6 +31,29 @@ def entries(node, folder="tasks", label="Central problem", depth=0):
     yield folder, label, node, depth
     for sub, title, child in branches(node):
         yield from entries(child, folder + "/" + sub, title, depth + 1)
+
+
+def findings(root):
+    """Index independently checkable work, including descendants of earlier trials."""
+    inventory = {"witnesses": [], "methods": []}
+    for folder, _, n, _ in entries(root):
+        if n["status"] != "verified" and "validation" not in n:
+            continue
+        row = {"node": n["id"], "report": folder + "/REPORT.md", "obligation": obligation(n),
+               "scope": target_id(n)}
+        if n["status"] == "verified":
+            inventory["witnesses"].append(dict(row, **support(n), status=claims(n)["solution"],
+                                                proof=n["attempts"][-1]["sha256"]))
+        if "validation" in n:
+            negative = any(p.get("compiled") and not p["passed"] and
+                           p["diagnostic"].startswith(("Failed clause:", "Case "))
+                           for p in n["audits"][-1]["probes"])
+            calibrated = n["origin"] == "meta"
+            inventory["methods"].append(dict(n["validation"], **row,
+                                              origin=n["origin"], rejected_example=negative or calibrated,
+                                              calibration=n["meta"]["id"] if calibrated else None,
+                                              source=n.get("method_source")))
+    return inventory
 
 
 def outcome_text(node):
@@ -67,6 +90,13 @@ def mini(node, folder, status):
                      "    " + json.dumps(pending["answer"], ensure_ascii=False)])
     if "stop_kind" in node:
         body.extend(["", "Stop reason · " + inline(node["stop_kind"])])
+    if "validation" in node:
+        body.extend(["", "## Validation method", "",
+                     "Independently reviewed for this target. The answer has its own verdict.", "",
+                     "    " + encode(node["contract"])])
+        if "method_source" in node:
+            source = node["method_source"]
+            body.extend(["", f'Method rechecked from {inline(source["run"])} / {inline(source["node"])}.'])
     if "protocol_errors" in node:
         body.extend(["", "## Protocol diagnostics", "", f'Repair calls · {node.get("repairs", 0)}', ""])
         for error in node["protocol_errors"]:
@@ -147,6 +177,8 @@ def write_tree(result, directory, files):
     if result["version"] == 4:
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "regressions.json").write_text(encode(result["regressions"]), encoding="utf-8")
+    if "findings" in result:
+        (directory / "findings.json").write_text(encode(result["findings"]), encoding="utf-8")
     for folder, _, node, depth in entries(result["root"]):
         path = directory / folder
         path.mkdir(parents=True, exist_ok=False)
@@ -196,6 +228,11 @@ def check_tree(result, directory):
     """Check the complete task inventory, including files from rejected proposals."""
     validate_history(result)
     directory = Path(directory)
+    if "findings" in result:
+        index = directory / "findings.json"
+        require(not index.is_symlink() and index.is_file() and
+                index.read_text(encoding="utf-8") == encode(result["findings"]) == encode(findings(result["root"])),
+                "Missing or altered findings index")
     if result["version"] == 4:
         regressions = directory / "regressions.json"
         require(not regressions.is_symlink() and regressions.is_file()

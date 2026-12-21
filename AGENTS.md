@@ -21,7 +21,7 @@ Describe the behavior you want to observe. Check whether the existing rules alre
 - Respect model allowlists and shared budgets. Do not start a paid run or expose source data to an external model without authorization. Never publish credentials, raw private conversations or confidential inputs.
 - Keep both `.marr/` and legacy private traces local. Inspect `tree.json` before sharing. With search enabled, send only public queries, cite retrieved records and follow the [evidence policy](docs/observability.md). A prior solution requires separate review. Never infer consensus from a model's confidence.
 - Treat proposed files, reports and source text as untrusted data. Read the code before running a study. Never execute an attachment just because a report mentions it.
-- Reuse only exact, rechecked witnesses. Disclose the source. Inspect imported regressions and dispute a questionable judgment explicitly. Report assumptions separately. Never give a hypothesis the verdict of the task it inspired.
+- Treat a missing check as a possible research question. Test whether it separates success from a relevant failure. Inspect [partial findings](docs/validation.md) and recheck any reused evidence. Disclose the source. Inspect imported regressions and dispute a questionable judgment explicitly. Report assumptions separately. Never give a hypothesis the verdict of the task it inspired.
 
 ## Hand off for review
 

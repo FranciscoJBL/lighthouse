@@ -3,16 +3,21 @@
 import json
 from pathlib import Path
 from .config import goal
-from .coordination import fingerprint, target_id
+from .coordination import fingerprint, hex_id, obligation, support, target_id
 from .engine import meta_target, payload
-from .kernel import contract, encode, require
+from .kernel import encode, require
+from .validation import method
 from .proof import Compiler, Verifier, digest, proof_path, render
-from .tree import check_tree
+from .tree import check_tree, entries, findings
 
 
-def replay(source, directory, *, _record=None):
+def replay(source, directory):
     directory = Path(directory)
-    result = _record if _record is not None else json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    result = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    return _complete(source, directory, result)
+
+
+def _complete(source, directory, result):
     source = goal(source)
     anchored = "contract" in source
     state = "verified" if anchored else "conditional"
@@ -20,22 +25,41 @@ def replay(source, directory, *, _record=None):
     require(result["basis"] == ("input" if anchored else "proposed"), "Inconsistent provenance")
     root = result["root"]
     require(encode(root["goal"]) == encode(source), "Input problem changed")
+    return _check(result, directory, partial=False)
+
+
+def checked_findings(directory):
+    """Recheck useful units of work without upgrading an incomplete root."""
+    directory = Path(directory)
+    result = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    if result["status"] in ("conditional", "verified"):
+        _complete(result["root"]["goal"], directory, result)
+    else:
+        require(result["version"] == 4 and "findings" in result and
+                result["status"] == result["root"]["status"] in ("failed", "unverifiable", "exhausted", "error"),
+                "Incomplete archive requires an indexed research run")
+        goal(result["root"]["goal"])
+        _check(result, directory, partial=True)
+    inventory = findings(result["root"])
+    if "findings" not in result:
+        require(not inventory["methods"], "Unindexed method")
+    return result, inventory
+
+
+def _check(result, directory, partial):
+    root = result["root"]
     if result["version"] >= 3:
         check_tree(result, directory)
-    verifier, visited = Verifier(), []
+    verifier, visited, checked = Verifier(), [], set()
+    approvals = {(e["node"], e["stage"], e.get("obligation")) for e in result.get("events", [])
+                 if e.get("phase") == "review" and e.get("accepted") is True}
 
-    def walk(n, name, level):
-        root_node = name == "R"
-        if result["version"] >= 3:
-            # The tree check derives every ID including hypothesis suffixes.
-            name = n["id"]
-        require(name == n["id"] and level == n["level"] and n["status"] == "verified",
-                f"Invalid node at {name}")
-        spec = contract(n["contract"], level)
+    def check_method(n, name, level):
+        spec = method(n["contract"], level)
         require(n["audits"] and n["audits"][-1]["cleared"] is True
                 and encode(n["audits"][-1]["contract"]) == encode(spec), "Missing final adversarial audit")
         for audit in n["audits"]:
-            contract(audit["contract"], level)
+            method(audit["contract"], level)
             for probe in audit["probes"]:
                 if "regression" in probe:
                     require(probe["regression"] == fingerprint([target_id(n), probe["answer"]]),
@@ -50,21 +74,52 @@ def replay(source, directory, *, _record=None):
                 require(probe["compiled"] and digest(code) == probe["sha256"], "Changed adversarial probe")
                 accepted, diagnostic = verifier.check(test, code)
                 require(accepted is probe["passed"], "Adversarial probe outcome changed")
-                if "regression" in probe and audit["cleared"] and not accepted:
-                    require(diagnostic.startswith(("Failed clause:", "Case ")), "Inconclusive regression")
+                if not accepted and audit["cleared"]:
+                    definite = diagnostic.startswith(("Failed clause:", "Case "))
+                    if "regression" in probe:
+                        require(definite, "Inconclusive regression")
+                    if "validation" in n:
+                        require(definite == probe["diagnostic"].startswith(("Failed clause:", "Case ")),
+                                "Probe rejection changed")
                 if accepted and audit["cleared"]:
                     require(probe["legitimate"] is True, "Unresolved counterexample")
         if "contract" in n["goal"]:
-            require(root_node and n["origin"] == "input" and n["meta"] is None
-                    and encode(source["contract"]) == encode(spec), "Pinned contract changed")
+            require(n is root and n["origin"] == "input" and n["meta"] is None
+                    and encode(root["goal"]["contract"]) == encode(spec), "Pinned contract changed")
         elif n["meta"] is not None:
             require(n["origin"] == "meta" and encode(n["meta"]["answer"]) == encode(spec),
                     f"Contract does not match the meta-task at {name}")
             require(encode(n["meta"]["goal"]) == encode(meta_target(n["goal"], n["obstacle"])),
                     "Meta-task targets a different problem")
             walk(n["meta"], name + ".M", level + 1)
+        elif n["origin"] == "reuse_method":
+            link = n["method_source"]
+            require(hex_id(link["run"]) and link["run"] in result["imports"]
+                    and link["obligation"] == obligation(n), "Invalid method source")
         else:
             require(n["origin"] == "director", "Missing contract origin")
+        if n["origin"] == "input":
+            require("validation" not in n, "A pinned rule is not a discovered method")
+        elif "findings" in result:
+            owner = n["meta"]["id"] if n["origin"] == "meta" else name
+            record = n.get("validation", {})
+            inputs = support(n)
+            require(set(record) == {"kind", "status", "obligation", "scope", "dependencies", "assumptions"}
+                    and record.get("kind") == spec["kind"] and record.get("status") == "reviewed"
+                    and record.get("obligation") == obligation(n) and record.get("scope") == target_id(n)
+                    and set(record["dependencies"]) <= set(inputs["dependencies"])
+                    and all(c in inputs["assumptions"] for c in record["assumptions"])
+                    and (owner, "contract", obligation(n)) in approvals, "Missing independent method review")
+
+    def walk(n, name, level):
+        if result["version"] >= 3:
+            name = n["id"]
+        require(name == n["id"] and level == n["level"] and n["status"] == "verified",
+                f"Invalid node at {name}")
+        require(name not in checked, "Duplicate proof identity")
+        check_method(n, name, level)
+        if "findings" in result:
+            require((name, "proof", obligation(n)) in approvals, "Missing independent proof review")
         for i, child in enumerate(n["children"], 1):
             goal(child["goal"], child=True)
             walk(child, name + "." + str(i), 0)
@@ -87,8 +142,23 @@ def replay(source, directory, *, _record=None):
             visited.append(relative)
         require(encode(n["answer"]) == encode(attempts[-1]["answer"]), "Answer does not match proof")
 
-    walk(root, "R", 0)
-    return {"status": state, "certificates": visited, "answer": root["answer"]}
+        checked.add(name)
+
+    if not partial:
+        walk(root, "R", 0)
+    if result["version"] >= 3:
+        # A successful trial can have an unfinished predecessor with completed work of its own.
+        for _, _, n, _ in entries(root):
+            if n["id"] in checked:
+                continue
+            if n["status"] == "verified":
+                if not n["level"] and n is not root:
+                    goal(n["goal"], child=True)
+                walk(n, n["id"], n["level"])
+            elif "validation" in n:
+                check_method(n, n["id"], n["level"])
+    if not partial:
+        return {"status": result["status"], "certificates": visited, "answer": root["answer"]}
 
 
 def pin(source, directory, destination):

@@ -77,3 +77,19 @@ An explicit `{"calls_only": true}` can replace `{"percent": 0}` with a specified
 - **Stopping** happens before another dispatch when a cap is reached. A call already in progress can overshoot percentage and token ceilings. Missing readings, a changed set of windows, a reset, a decreasing counter or a stale baseline stop measured work. A Claude observation older than five minutes is stale. Start a separately authorized run after a reset. Never rely on this mechanism as a provider billing cap.
 - **Tokens** come from the CLI response. Codex reports cached tokens within the input count. Claude reports cache reads and writes separately, which MARR adds to input. The default shared guard is 32,000 tokens. The engine estimates admission from serialized request bytes, framing and the output allowance. CLI instructions and internal operations can make actual counts much larger. The output allowance is an estimate for native clients. Unknown or excessive usage blocks further dispatch.
 - **Reports** include `usage.subscription`, the role ledger, task IDs and the local HTML report. The monitor shows observed points and tokens on task cards. A missing measurement stays unknown. Direct API calls are counted separately. CLI subscription prices, extra usage, other sessions and external tool costs are outside the dollar estimate. Replay verifies the certificate and cannot independently authenticate account telemetry.
+
+## Reading a call
+
+Each row in `usage.calls` identifies the task, agent, role, decision and any repair attempt. Compare calls at the same decision before drawing conclusions from a shorter prompt.
+
+| Fields | Interpretation |
+| --- | --- |
+| `instruction_chars`, `context_chars` | Characters in the two MARR messages before transport. CLI instructions, tools and framing can add input. |
+| `reserved` | Request admission estimate. Unused capacity is released on settlement. |
+| `input_tokens`, `output_tokens` | Provider counts after normalization. Their sum is `total_tokens`. |
+| `cached_tokens`, `uncached_input_tokens` | Cache reads and input less those reads. |
+| `cache_write_tokens` | Input written to cache, already within normalized input. |
+| `reasoning_tokens`, `nonreasoning_output_tokens` | Reasoning and remaining output, both within output. |
+| `usage.repair_tokens` | Total tokens in correction calls, already included in the run total. |
+
+Missing optional counts remain null. A breakdown is unknown for the run if any contributing call lacks that measurement. Invalid totals or impossible breakdowns block further dispatch. `known_tokens` retains the reconciled portion. Shorter instructions can coincide with larger contexts, longer answers or additional calls. A provider token total alone cannot identify CLI overhead or establish a subscription percentage.

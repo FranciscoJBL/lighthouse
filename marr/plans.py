@@ -65,16 +65,18 @@ def command(model):
 
 def tokens(usage, provider):
     if provider == "codex":
-        cached = usage.get("cached_input_tokens", 0)
+        cached = usage.get("cached_input_tokens")
+        writes = usage.get("cache_write_input_tokens")
         x = usage["input_tokens"]
     else:
-        cached = usage.get("cache_read_input_tokens", 0)
-        writes = usage.get("cache_creation_input_tokens", 0)
-        if any(type(v) is not int or v < 0 for v in (usage["input_tokens"], cached, writes)):
+        cached = usage.get("cache_read_input_tokens")
+        writes = usage.get("cache_creation_input_tokens")
+        if any(type(v) is not int or v < 0 for v in (usage["input_tokens"], cached, writes) if v is not None):
             raise ValueError("Invalid CLI token counts")
-        x = usage["input_tokens"] + cached + writes
+        x = usage["input_tokens"] + (cached or 0) + (writes or 0)
     return {"prompt_tokens": x, "completion_tokens": usage["output_tokens"],
-            "prompt_tokens_details": {"cached_tokens": cached}}
+            "prompt_tokens_details": {"cached_tokens": cached, "cache_write_tokens": writes},
+            "completion_tokens_details": {"reasoning_tokens": usage.get("reasoning_output_tokens")}}
 
 
 def decode(provider, stream):

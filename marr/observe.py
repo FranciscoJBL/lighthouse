@@ -113,11 +113,18 @@ class Monitor:
             return
         base = self.tasks[key]
         update = {"id": key, "phase": phase}
-        if phase == "usage" and "provider" in event:
-            row = {k: event.get(k) for k in ("agent", "provider", "total_tokens", "plan_points")}
+        if phase == "usage":
+            fields = ("agent", "provider", "decision", "plan_points", "repair", "measured", "reserved",
+                      "instruction_chars", "context_chars", "input_tokens", "cached_tokens", "uncached_input_tokens",
+                      "cache_write_tokens", "output_tokens", "reasoning_tokens", "nonreasoning_output_tokens", "total_tokens")
+            row = {k: event[k] for k in fields if k in event}
+            section = "subscription" if "provider" in event else "api"
             for ident in dict.fromkeys((key, base)):
-                history = self.nodes[ident].get("subscription", [])
-                self.publish({"id": ident, "subscription": [*history, row]})
+                history = self.nodes[ident].get(section, [])
+                self.publish({"id": ident, section: [*history, row]})
+            return
+        if phase == "validation":
+            self.publish({**update, "validation": clean(n["validation"])})
             return
         if phase == "evidence":
             evidence = clean(n["evidence"][-1])
@@ -130,8 +137,9 @@ class Monitor:
             else:
                 self.publish(update, task)
             return
-        if phase in ("strategy", "alternative", "budget", "regression", "overturned", "reuse"):
-            fields = ("case", "passed", "branches", "finish", "per_child", "parent_tokens")
+        if phase in ("strategy", "alternative", "budget", "regression", "overturned", "reuse", "reuse_method"):
+            fields = ("case", "passed", "branches", "finish", "per_child", "affordable", "parent_tokens",
+                      "opening_tokens", "group_opening_tokens")
             detail = event.get("proposal") or event.get("source") or {k: event[k] for k in fields if k in event}
             update[phase] = clean(detail)
             self.publish(update)
@@ -145,7 +153,7 @@ class Monitor:
                           files=[a["name"] for a in n["artifacts"]])
             if "answer" in n:
                 update.update(explanation=clean(n["explanation"]), answer=clean(n["answer"]))
-            for field in ("claims", "check", "reuse", "strategies", "alternatives",
+            for field in ("claims", "check", "reuse", "validation", "method_source", "strategies", "alternatives",
                           "stop_kind", "unverified_candidate", "repairs", "hypothesis_timing", "protocol_errors", "exploration"):
                 if field in n:
                     update[field] = clean(n[field])
@@ -284,7 +292,8 @@ class Monitor:
         self.tree.update(status=result["status"], elapsed_ms=self.ms, messages=self.count)
         self.append("end", status=result["status"], usage={k: usage[k] for k in (
             "agents", "subagents", "subdivisions", "repairs", "instruction_chars", "context_chars",
-            "total_tokens", "cost_usd") if k in usage})
+            "input_tokens", "cached_tokens", "uncached_input_tokens", "cache_write_tokens", "output_tokens",
+            "reasoning_tokens", "nonreasoning_output_tokens", "repair_tokens", "total_tokens", "cost_usd") if k in usage})
         if self.output:
             atomic(self.output / "tree.json", encode(self.tree))
             raw = (self.private / "trace.jsonl").read_text(encoding="utf-8")
