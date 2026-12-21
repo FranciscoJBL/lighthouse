@@ -3,12 +3,11 @@
 import json
 from pathlib import Path
 from .config import goal
-from .coordination import fingerprint, hex_id, obligation, support, target_id
-from .legacy import meta_target, payload
+from .coordination import fingerprint, hex_id, obligation, target_id
 from .kernel import encode, require
 from .validation import method
 from .proof import Compiler, Verifier, digest, proof_path, render
-from .tree import check_tree, entries, findings
+from .tree import check_tree, entries, findings, support
 
 
 def replay(source, directory):
@@ -22,6 +21,17 @@ def replay(source, directory):
         return dict(status="solved", basis=result["root"]["origin"], certificates=certificates,
                     answer=result["root"]["answer"])
     return _complete(source, directory, result)
+
+
+def meta_target(item, obstacle):
+    return {"problem": "Find an executable contract for the given target.",
+            "success": "Cover the target criterion and pass the calibration cases.",
+            "target": item, "obstacle": obstacle, "data": item["data"]}
+
+
+def payload(node, answer):
+    return {"level": node["level"], "data": node["goal"]["data"],
+            "contract": node["contract"], "answer": answer}
 
 
 def _complete(source, directory, result):

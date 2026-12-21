@@ -9,14 +9,8 @@ import sys
 engine, inputs, destination, suite = sys.argv[1:]
 sys.path[:0] = [engine, str(Path(__file__).resolve().parent)]
 
-from importlib.util import find_spec
 from marr import __version__
-
-# This historical evaluation exercises the original role protocol across releases.
-if find_spec("marr.legacy"):
-    from marr.legacy import Research
-else:
-    from marr.engine import Research
+from marr.engine import Research
 from marr.replay import replay
 from marr.study import Programs
 from marr.tree import check_tree, entries

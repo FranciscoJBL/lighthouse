@@ -20,13 +20,14 @@ Issues = "https://github.com/FranciscoJBL/marr/issues"
 marr = "marr.__main__:main"
 
 [tool.setuptools]
-packages = ["marr", "marr.census", "marr.agent_skill", "marr.examples"]
+packages = ["marr", "marr.assets", "marr.agent_skill"]
+include-package-data = false
 
 [tool.setuptools.package-dir]
-"marr.census" = "problems/census-coverage"
+"marr.assets" = "problems"
 "marr.agent_skill" = ".agents/skills/marr"
 
 [tool.setuptools.package-data]
 marr = ["monitor.html"]
-"marr.census" = ["problem.json"]
+"marr.assets" = ["census-coverage/problem.json", "census-coverage/builder.py", "census-coverage/reviewer.py"]
 "marr.agent_skill" = ["SKILL.md"]

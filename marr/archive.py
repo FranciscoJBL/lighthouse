@@ -1,6 +1,5 @@
 """Portable problem graph, content-addressed evidence and offline checks for v1."""
 
-import json
 import re
 from pathlib import Path
 
@@ -10,8 +9,7 @@ from .coordination import fingerprint, hex_id, obligation, target_id
 from .decisions import binding, check_spec, dependency, proof, signature
 from .kernel import encode, require
 from .proof import Compiler, Verifier, digest, proof_path
-from .report import code, e, usage_panel
-from .tree import inline
+from .report import code, e, inline, usage_panel
 
 TERMINAL = {"solved", "dead_end", "known"}
 

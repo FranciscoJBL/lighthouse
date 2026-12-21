@@ -3,10 +3,11 @@
 import base64
 import re
 
-from .config import ROLES
 from .kernel import require
 from .proof import digest
 
+# Old task reports still refer to attachments by their original producer.
+OWNERS = {"researcher", "verifier", "hypothesizer", "director", "planner", "builder", "adversary", "reviewer"}
 MAX_FILE = 256 * 1024
 MAX_RUN = 16 * 1024 * 1024
 MAX_FILES = 16
@@ -23,7 +24,7 @@ def filename(name):
 def relative(record):
     agent = record["agent"]
     require(type(agent) is str and re.fullmatch(r"[a-z]+-[1-9][0-9]{0,5}", agent)
-            and agent.split("-")[0] in (*ROLES, "researcher", "verifier"), "Invalid attachment owner")
+            and agent.split("-")[0] in OWNERS, "Invalid attachment owner")
     return "artifacts/" + agent + "/" + filename(record["name"])
 
 

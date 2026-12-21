@@ -2,8 +2,8 @@
 
 import asyncio
 import unittest
-from marr.config import Limits, Scope, config, Exhausted
-from marr.legacy import Research
+from marr.config import Limits, config, Exhausted
+from marr.engine import Research
 from marr.kernel import Invalid, contract, verify
 from marr.meter import Ledger
 from marr.proof import Compiler, Verifier
@@ -70,20 +70,22 @@ class AccountingTests(unittest.TestCase):
         job = Research({"backend": "chat", "endpoint": "https://localhost/v1/chat/completions",
                         "models": ["local"], "limits": {"max_tokens": 0}})
         result = asyncio.run(job.run({"problem": "Read the token budget.", "success": "Block dispatch."}))
-        self.assertEqual(result["status"], "exhausted")
+        self.assertEqual(result["status"], "paused")
         self.assertEqual(result["usage"]["api_calls"], 0)
 
     def test_no_default_provider(self):
         with self.assertRaises(Invalid):
             Research()
 
-    def test_shared_quota(self):
-        parent = Scope(config({"limits": {"max_subagents": 2}})["limits"])
-        left, right = parent.descend(False, {}), parent.descend(False, {"max_subagents": 100})
-        left.reserve("max_subagents")
-        right.reserve("max_subagents")
+    def test_concurrent_reservations_use_one_allowance(self):
+        ledger = Ledger(config({"limits": {"max_tokens": 1000}}))
+        request = {"max_completion_tokens": 100}
+        first, second = ledger.reserve(request), ledger.reserve(request)
         with self.assertRaises(Exhausted):
-            left.reserve("max_subagents")
+            ledger.reserve(request)
+        ledger.settle(first, "local", "researcher-1", {"prompt_tokens": 12, "completion_tokens": 10})
+        self.assertEqual(ledger.available(), ledger.limit - 22 - sum(second))
+        ledger.reserve(request)
 
     def test_reservations_and_cache_rates(self):
         m = Ledger(config({"limits": {"max_tokens": 1000},
@@ -107,6 +109,6 @@ class AccountingTests(unittest.TestCase):
 
     def test_role_policy(self):
         with self.assertRaises(Invalid):
-            config({"backend": "chat", "models": ["one"], "distinct_reviewer_model": True})
+            config({"backend": "chat", "models": ["one"], "limits": {"max_tokens": 0}, "distinct_reviewer_model": True})
         with self.assertRaises(Invalid):
-            config({"models": ["one"], "roles": {"adversary": "two"}})
+            config({"models": ["one"], "roles": {"verifier": "two"}})

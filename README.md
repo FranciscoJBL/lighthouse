@@ -71,7 +71,8 @@ Use `marr replay PROBLEM_JSON RESULTS` for a solved question. Use `marr findings
 
 - Keep `problem`, `success`, optional `data` and optional `contract`. Model roles are now `researcher` and `verifier`. Use `from marr.engine import Research` for the Python entry point.
 - Set `limits.max_tokens` explicitly for model work. Keep resource limits for agent identities, concurrency, output and timeouts. Remove trial, repair, role-call, hypothesis, depth and subdivision ceilings. See the [migration table](docs/protocol.md#configuration).
-- New research uses archive format 5. Versions 2–4 remain readable. Historical studies with the original programs keep their legacy execution path. Legacy evaluation results describe that protocol. Resume requires a v1 archive.
+- All new investigations use the two-role engine and archive format 5. Resume requires a v1 archive. The three published examples can be recomputed from their original inputs with `marr study`. Their answers are independently checked under the current protocol.
+- Use `marr replay` and `marr findings` to inspect archives in formats 2–4. For exact historical execution, check out the revision that produced the archive. The [original evaluation](evaluation/README.md) is pinned to its own versions.
 - Keep private `.marr/` and older `.lighthouse/` traces out of contributions. Review every exported file. Submit one investigation per `research/<slug>` branch with a human-readable PR.
 
 ## Development

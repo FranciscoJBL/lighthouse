@@ -11,7 +11,6 @@ from . import __version__
 from .chat import NoRedirect
 from .kernel import require
 
-SEARCH_ROLES = {"hypothesizer", "director", "planner", "builder"}
 CONSENSUS = re.compile(
     r"\b(consensus|consensual|scientific agreement|accepted by|unanimous\w*|"
     r"resolution|systematic review|meta-analysis|guideline[s]?|adopted by|standardized|"

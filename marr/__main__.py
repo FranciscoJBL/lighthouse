@@ -10,8 +10,7 @@ from .config import Exhausted
 from .onboarding import ask, configure, install_skill, resource
 from .engine import Research
 from .observe import PRIVATE
-from .study import Census, Programs, Researchers
-from .legacy import Research as LegacyResearch
+from .study import Census, Researchers
 from .paper import manuscript, pull_request
 from .replay import checked_findings, pin, replay
 
@@ -49,11 +48,7 @@ def main():
 
     study = sub.add_parser("study", help="Run trusted research programs in a supplied directory")
     study.add_argument("directory")
-    # Exact reproduction flags embedded in historical manuscripts.
-    for flag in ("--max-subagents", "--max-hypotheses"):
-        study.add_argument(flag, type=int, help=argparse.SUPPRESS)
     for command in (run, study):
-        command.add_argument("--mode", choices=("research",), help=argparse.SUPPRESS)
         command.add_argument("--resume", metavar="RESULTS", help="Continue saved work with a freshly authorized round")
         command.add_argument("--max-agents", type=int, help="Distinct agent identities across the entire run")
         command.add_argument("--max-parallel", type=int, help="Maximum parallel work")
@@ -174,31 +169,24 @@ def main():
             summary = {"exported": args.destination, "notice": "Review this contract before using it as a criterion."}
         else:
             out = Path(args.out or datetime.now().strftime("runs/%Y%m%d-%H%M%S-%f"))
-            programs = None
-            if local:
-                v1 = any((Path(args.directory) / name).exists() for name in ("researcher.py", "verifier.py"))
-                programs = Researchers(args.directory) if v1 else Programs(args.directory)
+            programs = Researchers(args.directory) if local else None
             settings = programs.settings() if local else configure(args, read(args.config) if args.config else {})
             if args.web_config:
                 settings["web"] = read(args.web_config)
             if args.trace:
                 settings["trace"] = args.trace
-            for key in ("max_agents", "max_parallel", "max_subagents", "max_hypotheses"):
+            for key in ("max_agents", "max_parallel"):
                 if getattr(args, key, None) is not None:
                     settings.setdefault("limits", {})[key] = getattr(args, key)
 
             def log(e):
                 print(f"[{e['node']}] {e['phase']} · {e['message']}", file=sys.stderr, flush=True)
-            legacy = local and not v1
-            if legacy and args.resume:
-                parser.error("Resume requires a v1 study")
-            runner = LegacyResearch if legacy else Research
+
             source = args.resume
             while True:
-                engine = runner(settings, agents=programs, output=out, progress=None if args.quiet else log,
-                                **({} if legacy else {"resume": source}),
-                                reuse=args.reuse, reuse_methods=args.reuse_methods,
-                                regressions=args.regressions_from, dispute=args.dispute)
+                engine = Research(settings, agents=programs, output=out, progress=None if args.quiet else log,
+                                  resume=source, reuse=args.reuse, reuse_methods=args.reuse_methods,
+                                  regressions=args.regressions_from, dispute=args.dispute)
                 report = asyncio.run(engine.run(problem))
                 if args.command == "run" and args.problem is None:
                     (out / "problem.json").write_text(json.dumps(problem, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -219,25 +207,19 @@ def main():
                 source, out = out, out.with_name(out.name + "-next")
             summary = {"mode": report["mode"], "status": report["status"], "reason": report["root"]["reason"],
                        "answer": report["root"].get("answer"), "usage": report["usage"],
-                       "unverified_candidate": report["root"].get("unverified_candidate"),
-                       "stop_kind": report["root"].get("stop_kind"),
-                       "hypothesis": report["root"].get("hypothesis"), "test": report["root"].get("test"),
-                       "findings": str(out / "findings.json"),
-                       "claims": report["root"].get("claims"), "regressions": str(out / "regressions.json"),
+                       "round": report["round"], "basis": report["root"].get("origin"),
+                       "hypotheses": report["root"]["hypotheses"], "graph": str(out / "graph.json"),
+                       "findings": str(out / "findings.json"), "regressions": str(out / "regressions.json"),
                        "monitor": str(out / PRIVATE / "monitor.html"), "tree": str(out / "tree.json"),
                        "report": str(out / "report.html"), "tasks": str(out / "tasks/REPORT.md")}
-            if not legacy:
-                summary.update(graph=str(out / "graph.json"), round=report["round"],
-                               hypotheses=report["root"]["hypotheses"], basis=report["root"].get("origin"))
-                if report["status"] != "solved":
-                    summary["unverified_candidate"] = report["root"].get("candidate")
-                if report["status"] in ("paused", "dead_end"):
-                    summary["resume"] = f"Supply --resume {out} with a new output directory and explicit round budget."
+            if report["status"] != "solved" and "candidate" in report["root"]:
+                summary["unverified_candidate"] = report["root"]["candidate"]
+            if report["status"] in ("paused", "dead_end"):
+                summary["resume"] = f"Supply --resume {out} with a new output directory and explicit round budget."
             if args.command == "run" and args.problem is None:
                 summary["problem"] = str(out / "problem.json")
         print(json.dumps(summary, ensure_ascii=False, indent=2))
-        return {"solved": 0, "known": 2, "dead_end": 3, "paused": 5, "verified": 0, "conditional": 2, "unverifiable": 3, "failed": 4,
-                "exhausted": 5, "error": 6}.get(summary.get("status"), 0)
+        return {"solved": 0, "known": 2, "dead_end": 3, "paused": 5, "verified": 0, "conditional": 2}.get(summary.get("status"), 0)
     except (Exhausted, OSError, subprocess.CalledProcessError, ValueError, RuntimeError, KeyError, TypeError, AttributeError, IndexError, SyntaxError, RecursionError) as exc:
         print(f"Error · {exc}", file=sys.stderr)
         return 6

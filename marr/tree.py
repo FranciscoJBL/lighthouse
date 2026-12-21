@@ -1,21 +1,82 @@
-"""A deterministic directory and a readable report for each trial of every task."""
+"""Read-only reconstruction and validation of pre-1.0 task trees."""
 
 import json
 import posixpath
-import re
 from pathlib import Path
 
 from .artifacts import MAX_FILE, MAX_RUN, relative
-from .config import Limits
-from .coordination import check_link, claims, obligation, support, target_id
-from .legacy import normalized, trial_id
-from .kernel import encode, require
+from .coordination import hex_id, obligation, target_id
+from .kernel import encode, require, verify
 from .proof import digest, proof_path
+from .report import inline
 
 
-def inline(text):
-    # Agent text is never interpreted as a Markdown link, heading or HTML tag.
-    return re.sub(r"([\\`*_{}\[\]()<>#!|~])", r"\\\1", " ".join(str(text).split()))
+def history_limit(raw):
+    """Decode the original research bounds strictly for formats 3 and 4."""
+    ranges = {
+        "max_hypotheses": (1, 20), "max_retries": (0, 30), "max_meta_depth": (0, 12),
+        "max_depth": (0, 32), "max_subdivisions": (0, 1000), "max_subagents": (0, 10000),
+        "max_parallel": (1, 64), "verify_seconds": (1, 120), "request_seconds": (1, 1800),
+        "max_tokens": (0, 10**9), "max_output_tokens": (1, 10**6), "max_agents": (0, 10000),
+        "max_repairs": (0, 10),
+    }
+    require(type(raw) is dict and raw.keys() <= ranges.keys(), "Unknown archived limit")
+    for key, value in raw.items():
+        low, high = ranges[key]
+        require(type(value) is int and low <= value <= high, "Invalid archived limit " + key)
+    return raw.get("max_hypotheses", 3)
+
+
+def trial_id(base, number):
+    return f"{base}.H{number}"
+
+
+def normalized(text):
+    return " ".join(text.casefold().split())
+
+
+def support(node):
+    """Immediate verified inputs and assumptions carried along their selected paths."""
+    children = [c for c in [*node["children"], node.get("meta")] if c and c["status"] == "verified"]
+    claims = list(node.get("assumptions", []))
+    for child in children:
+        claims.extend(support(child)["assumptions"])
+    return {"dependencies": [c["id"] for c in children],
+            "assumptions": list({encode(c): c for c in claims}.values())}
+
+
+def check_link(node, attempt, sources, imports):
+    link = attempt["reuse"]
+    require(link["obligation"] == obligation(node) and link["proof"] == attempt["sha256"],
+            "Reuse does not match the current obligation or proof")
+    if link["run"] == "current":
+        producer = sources.get(link["node"])
+        require(producer is not None and producer is not node and producer["status"] == "verified"
+                and obligation(producer) == obligation(node)
+                and producer["attempts"][-1]["sha256"] == link["proof"]
+                and "reuse" not in producer["attempts"][-1], "Invalid local proof producer")
+    else:
+        require(hex_id(link["run"]) and link["run"] in imports, "Unknown source archive")
+
+
+def claims(node):
+    """A trial result, a test of a proposition and a literature judgment have different scopes."""
+    outcome = node["status"]
+    if outcome == "verified" and node.get("origin") != "input":
+        outcome = "conditional"
+    result = {"solution": outcome, "assumptions": node.get("assumptions", []),
+              "literature": [{"claim": e["claim"], "confidence": e["confidence"]}
+                             for e in node.get("evidence", [])]}
+    if "hypothesis" in node:
+        state = "untested"
+        if "check" in node and "answer" in node:
+            spec = {"kind": "python", "format": "Test on this witness", "predicate": node["check"]}
+            verdict = verify({"level": 0, "contract": spec, "data": node["goal"]["data"],
+                              "answer": node["answer"]})
+            state = ("test_passed" if verdict["accepted"] else
+                     "test_failed" if verdict["reason"].startswith("Failed clause:") else "inconclusive")
+        result["hypothesis"] = state
+    return result
 
 
 def branches(node):
@@ -173,30 +234,11 @@ def task_index(result, prefix="results/"):
     return "\n".join(lines)
 
 
-def write_tree(result, directory, files):
-    if result["version"] == 4:
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "regressions.json").write_text(encode(result["regressions"]), encoding="utf-8")
-    if "findings" in result:
-        (directory / "findings.json").write_text(encode(result["findings"]), encoding="utf-8")
-    for folder, _, node, depth in entries(result["root"]):
-        path = directory / folder
-        path.mkdir(parents=True, exist_ok=False)
-        status = result["status"] if not depth else node["status"]
-        (path / "REPORT.md").write_bytes(mini(node, folder, status).encode())
-        for a in node["artifacts"]:
-            name = relative(a)
-            target = path / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("xb") as dest:
-                dest.write(files[name])
-
-
 def validate_history(result):
     mode = result["mode"]
     # Older archives used plain task IDs and had no hypothesis step.
     require(mode in ("research", "build"), "Invalid archived run mode")
-    cap = Limits.parse(result["settings"]["limits"]).max_hypotheses
+    cap = history_limit(result["settings"]["limits"])
 
     def walk(node, base, level):
         prior = node["prior"]

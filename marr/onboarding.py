@@ -9,7 +9,7 @@ PACKAGE = Path(__file__).resolve().parent
 
 
 def resource(name):
-    installed = PACKAGE / name
+    installed = PACKAGE / "assets/census-coverage" if name == "census" else PACKAGE / name
     if installed.is_dir():
         return installed
     return PACKAGE.parent / {"census": "problems/census-coverage", "agent_skill": ".agents/skills/marr"}[name]
