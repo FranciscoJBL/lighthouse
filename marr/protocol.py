@@ -1,20 +1,46 @@
 """Validate a single protocol contribution before it can change the investigation."""
 
+import ast
+
 from .config import Scope, goal
 from .coordination import hypothesis_check
-from .kernel import Invalid, contract, encode, require
+from .kernel import FUNCS, Invalid, contract, encode, require
+
+
+def json_type(value):
+    return {dict: "object", list: "array", str: "string", int: "number", float: "number",
+            bool: "boolean", type(None): "null"}.get(type(value), type(value).__name__)
 
 
 def text_field(obj, key):
-    value = obj.get(key)
-    require(type(value) is str and 0 < len(value.strip()) <= 12000, f"Missing or oversized {key}")
+    require(key in obj, f"Missing {key}. Expected a nonempty string.")
+    value = obj[key]
+    require(type(value) is str, f"Expected {key} to be a string. Received {json_type(value)}.")
+    size = len(value.strip())
+    require(size, f"Empty {key}. Expected a nonempty string.")
+    require(size <= 12000, f"Oversized {key}. Received {size} characters, maximum 12000.")
     return value
+
+
+def evidence_text(reply):
+    """Preserve structured support as recoverable JSON in the existing text slot."""
+    require("evidence" in reply, "Missing evidence. Supply a string, object or array, or an explanation string.")
+    value = reply["evidence"]
+    if type(value) is str:
+        return text_field(reply, "evidence")
+    require(type(value) in (dict, list),
+            f"Expected evidence to be a string, object or array. Received {json_type(value)}.")
+    require(value, f"Empty evidence {json_type(value)}. Supply reproducible support.")
+    text = encode(value)
+    require(len(text) <= 12000,
+            f"Oversized evidence. Received {len(text)} JSON characters, maximum 12000. Use artifacts for files.")
+    return text
 
 
 def candidate(reply):
     require(type(reply) is dict and "answer" in reply, "Missing answer")
-    field = "explanation" if "explanation" in reply else "evidence"
-    return {"answer": reply["answer"], "explanation": text_field(reply, field)}
+    explanation = text_field(reply, "explanation") if "explanation" in reply else evidence_text(reply)
+    return {"answer": reply["answer"], "explanation": explanation}
 
 
 def tasks_for(need):
@@ -28,6 +54,26 @@ def tasks_for(need):
     return tasks
 
 
+def predicate_hint(spec):
+    """Explain common dialect mismatches only after rejection. Never rewrite a check."""
+    expr = spec.get("predicate") if type(spec) is dict else None
+    if type(expr) is not str or not 0 < len(expr) <= 8192:
+        return ""
+    try:
+        nodes = list(ast.walk(ast.parse("(\n" + expr + "\n)", mode="eval")))
+    except (SyntaxError, ValueError, RecursionError):
+        return ""
+    hints = []
+    calls = {n.func.id for n in nodes if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    if calls - FUNCS:
+        hints.append("Unsupported calls " + ", ".join(sorted(calls - FUNCS))[:70] + ".")
+    if calls & {"type", "isinstance"} or any(isinstance(n, (ast.Is, ast.IsNot)) for n in nodes):
+        hints.append("Use isint(x) or islist(x) for type checks.")
+    if any(isinstance(n, ast.Pow) for n in nodes):
+        hints.append("Powers (**) are unsupported. Use multiplication for small fixed exponents.")
+    return " ".join(hints)
+
+
 def decision_fields(decision, level):
     require(type(decision) is dict, "Expected director object")
     Scope.validate_caps(decision.get("limits", {}))
@@ -39,7 +85,10 @@ def decision_fields(decision, level):
         contract(decision["contract"], level)
     except (ValueError, SyntaxError, RecursionError) as exc:
         expected = "calibration with format and cases" if level else "python with format and predicate"
-        raise Invalid(f"Expected {expected}. {str(exc)[:240]}") from exc
+        detail = str(exc)[:240]
+        if not level and detail.startswith("Unsupported"):
+            detail = predicate_hint(decision["contract"]) or detail
+        raise Invalid(f"Expected {expected}. {detail}") from exc
 
 
 def validate_candidate(reply, level):
@@ -87,7 +136,7 @@ def validate_reply(role, ctx, reply):
             if "need" not in reply:
                 text_field(reply, "obstacle")
             if "evidence" in reply:
-                text_field(reply, "evidence")
+                evidence_text(reply)
         else:
             validate_candidate(reply, ctx["level"])
     elif role == "adversary":

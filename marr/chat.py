@@ -59,20 +59,21 @@ def instructions(role, ctx):
     if role == "hypothesizer":
         lines.append('Investigate the question. Use prior findings and failures. Give "hypothesis" and "test" (what would refute it).')
         if ctx.get("can_answer"):
-            lines.append('If you can solve it directly, include "answer" and reproducible "evidence" even without a check.')
+            lines.append('If solved, include "answer" and reproducible "evidence" (text, object or array) even without a check.')
         if ctx.get("can_delegate"):
             lines.append(NEED)
         if ctx.get("also") == "director":
             lines.append('Optional "director":{"contract":...} or "director":{"obstacle":"..."}.')
             if not level and "formats" not in ctx:
-                lines.append('Use {"kind":"python","format":"witness description","predicate":"boolean expression on data and answer"}.')
+                lines.append('Use {"kind":"python","format":"witness description","predicate":"restricted expression on data and answer"}. '
+                             'Use isint(x) for integers. No powers. Request formats for the grammar.')
         if level:
             lines.append("The result sought is a contract for target. A director must supply calibration cases.")
             if ctx.get("can_answer"):
                 lines.append(rule_for(level - 1))
     elif role == "director":
         lines.extend(['Return {"contract":...} or {"obstacle":"specific gap"}. Address feedback. '
-                      'Avoid fitting the check to a candidate.', rule_for(level)])
+                      'Justify the check from the input. Report a gap if it only matches the proposed answer.', rule_for(level)])
     elif role == "planner":
         lines.append('Return {"tasks":[]} unless an unresolved dependency requires work. '
                      'Each task needs problem, success, why and optional data or limits. Respect delegation.affordable.')

@@ -35,7 +35,7 @@ A provider can omit all optional fields and continue through the separate reques
 
 | Request | Optional fields | Effect |
 | --- | --- | --- |
-| Hypothesizer with `can_answer` | `answer` and a string `evidence` or `explanation` | Submit a candidate alongside `hypothesis` and `test`. The report marks `hypothesis_timing` as `co_proposed`. |
+| Hypothesizer with `can_answer` | `answer` plus `evidence` or a text `explanation` | Submit a candidate alongside `hypothesis` and `test`. The report marks `hypothesis_timing` as `co_proposed`. |
 | Hypothesizer or exploring builder with `can_delegate` | `need` as a task object or list of tasks | Ask necessary subquestions before the check is complete. Each needs `problem`, `success` and `why`. Omit `data` to inherit it. |
 | Hypothesizer with `also=director` | `"director":{"contract":...,"limits":{}}` or `"director":{"obstacle":"..."}` | Propose an initial rule for an unpinned goal. |
 | Planner with `also=builder` | `"builder":{"answer":...,"explanation":"..."}` | Submit the first candidate when `tasks` is empty. |
@@ -44,11 +44,15 @@ When a dependency is requested, the parent waits for all child results and asks 
 
 ## Exploration and context
 
+An author can supply `evidence` as a nonempty string, JSON object or array. The limit is 12,000 characters after trimming text or serializing structured evidence as compact, sorted JSON with ASCII escapes. The engine keeps the existing text `explanation` field for review and archives. Decode that field with a JSON parser to recover structured evidence. When both fields are present, the explicit `explanation` takes precedence. Use [artifacts](#attaching-files) for larger files. Source code in evidence stays inert. A valid representation makes a candidate available for checking and confers no verification status.
+
 A director can return an `obstacle` when a check is missing. A builder receiving `phase=explore` may respond with a candidate, a necessary dependency when enabled, or an obstacle. The director can see the candidate when formalizing the rule. The model adversary and rule reviewer receive the actual check without a separate field for the provisional solution. Each child author receives `parent` with the immediate trial ID, hypothesis, test and reason for the dependency. A nested target inherits identical `data` from the enclosing goal on model requests. Archives retain the full goal.
 
 An author can request `{"read":"tree"}` or `{"read":"formats"}` as the entire reply. The next request includes the bounded tree or optional protocol details. Each resource is available once per exchange. Each follow-up consumes the ordinary call and token budget. Custom and study hypothesis programs retain the automatic tree. Judges cannot request this additional context.
 
 ## Correcting a response
+
+Field errors distinguish missing, empty, mistyped and oversized data. For a rejected predicate the director can receive targeted syntax feedback. The engine never rewrites a predicate or relaxes a pinned criterion. A check that simply compares the answer to the author's proposed result can still fail independent review.
 
 A failed representation does not invalidate the knowledge it represents. MARR can unwrap a single JSON fence. Duplicate keys, ambiguous objects and nonfinite numbers fail validation. A malformed response, message or contract can trigger a fresh request to the responsible agent with `repair.reason`, `repair.attempt` and, when available, the previous structured object up to 12,000 serialized characters with sensitive fields filtered. Return a complete corrected object. A malformed optional director proposal is corrected separately so a valid hypothesis and candidate survive.
 
