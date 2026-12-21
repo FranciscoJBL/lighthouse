@@ -35,6 +35,9 @@ class Attachments:
         self.total = 0
 
     def capture(self, node, agent, items):
+        self.commit(node, self.stage(agent, items))
+
+    def stage(self, agent, items):
         require(type(items) is list and len(items) <= MAX_FILES, "Invalid artifact list")
         staged, seen, records = {}, set(), []
         total = self.total
@@ -53,6 +56,10 @@ class Attachments:
             record = {"agent": agent, "name": name, "size": len(raw), "sha256": digest(raw)}
             staged[relative(record)] = raw
             records.append(record)
+        return staged, records, total
+
+    def commit(self, node, batch):
+        staged, records, total = batch
         self.files.update(staged)
         self.total = total
         node["artifacts"].extend(records)

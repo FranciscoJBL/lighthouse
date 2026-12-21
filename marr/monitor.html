@@ -429,6 +429,9 @@ function inspect(){
    html='<div class="row wide">'+badge(n.status)+'<small>Level '+n.depth+' · '+esc(n.phase)+'</small></div><h3>'+esc(textFor(n))+'</h3>'+
      property('Success criterion',n.success||parent?.success)+property('Current phase',n.status==='running'?n.phase:null)+property('Dependency',n.why)+property('Falsification test',n.test)+
      evidence(n.known_solution||n.evidence)+property('Latest diagnostic',n.diagnostic)+property('Task outcome',n.reason)+property('Contract outcome',n.claims?.solution||n.outcome)+
+     property('Stop reason',n.stop_kind)+property('Protocol diagnostics',n.protocol_errors)+property('Repair calls',n.repairs)+
+     property('Exploration',n.exploration)+property('Unverified candidate',n.unverified_candidate)+
+     property('Test timing',n.hypothesis_timing==='co_proposed'?'Exploratory · proposed with the candidate':null)+
      property('Prediction on this witness',n.claims?.hypothesis?.replaceAll('_',' '))+property('Prediction check',n.check)+
      property('Unverified assumptions',n.claims?.assumptions?.length?n.claims.assumptions:null)+
      property('Proposed alternatives',n.alternatives||n.alternative)+property('Selected strategies',n.strategies||n.strategy)+

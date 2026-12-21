@@ -45,6 +45,7 @@ def main():
     budget.add_argument("--plan-percent", type=float, help="Run allowance in observed percentage points")
     budget.add_argument("--calls-only", action="store_true", help="Explicitly skip percentage tracking")
     run.add_argument("--max-tokens", type=int, help="Shared token budget")
+    run.add_argument("--max-repairs", type=int, help="Extra calls per invalid protocol reply")
     study = sub.add_parser("study", help="Run trusted research programs in a supplied directory")
     study.add_argument("directory")
     for command in (run, study):
@@ -164,8 +165,8 @@ def main():
                 settings["web"] = read(args.web_config)
             if args.trace:
                 settings["trace"] = args.trace
-            for key in ("max_hypotheses", "max_agents", "max_subagents"):
-                if getattr(args, key) is not None:
+            for key in ("max_hypotheses", "max_agents", "max_subagents", "max_repairs"):
+                if getattr(args, key, None) is not None:
                     settings.setdefault("limits", {})[key] = getattr(args, key)
 
             def log(e):
@@ -177,6 +178,8 @@ def main():
                 (out / "problem.json").write_text(json.dumps(problem, ensure_ascii=False, indent=2), encoding="utf-8")
             summary = {"mode": report["mode"], "status": report["status"], "reason": report["root"]["reason"],
                        "answer": report["root"].get("answer"), "usage": report["usage"],
+                       "unverified_candidate": report["root"].get("unverified_candidate"),
+                       "stop_kind": report["root"].get("stop_kind"),
                        "hypothesis": report["root"].get("hypothesis"), "test": report["root"].get("test"),
                        "claims": report["root"]["claims"], "regressions": str(out / "regressions.json"),
                        "monitor": str(out / PRIVATE / "monitor.html"), "tree": str(out / "tree.json"),

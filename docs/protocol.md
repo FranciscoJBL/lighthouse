@@ -27,27 +27,40 @@ For a [subscription run](subscriptions.md), the same role instructions are sent 
 
 ## Sharing responsibilities
 
-`limits.max_agents` caps logical agents for the entire run. The CLI flag `--max-agents N` overrides that setting. The default of six preserves separate roles. The engine combines same-model author roles only as needed, preferring roles that can share one response. Challenge and review always have separate owners. A local study keeps its four distinct programs. No branch can change the assignment or raise the cap.
+`limits.max_agents` caps distinct logical agents across the tree. Use `--max-agents N` to override the default ceiling of six. All compatible author roles assigned to the same model share one owner at every ceiling. The adversary and reviewer have separate owners, including when all roles use the same model. A local study keeps its four separate programs. Raising a ceiling never creates a duty to fill it.
 
-With a single model the following assignments are possible.
+Each task checks required owners before starting. A pinned root skips direction. A planner may be unnecessary. Dispatch rechecks the run-wide cap before each call. An insufficient cap yields `exhausted`. Custom adapters receive `agent_id` and must keep independent contexts isolated. To separate author roles explicitly, assign different models.
 
-| Cap | Author responsibilities per agent | Independent agents |
+A provider can omit all optional fields and continue through the separate requests. Put shared artifacts, assumptions and messages at the top level.
+
+| Request | Optional fields | Effect |
 | --- | --- | --- |
-| 6 or more | Hypothesizer, director, planner and builder each have their own agent | Adversary and reviewer |
-| 5 | Hypothesizer with director, separate planner and builder | Adversary and reviewer |
-| 4 | Hypothesizer with director, planner with builder | Adversary and reviewer |
-| 3 | One agent handles all four author roles | Adversary and reviewer |
+| Hypothesizer with `can_answer` | `answer` and a string `evidence` or `explanation` | Submit a candidate alongside `hypothesis` and `test`. The report marks `hypothesis_timing` as `co_proposed`. |
+| Hypothesizer or exploring builder with `can_delegate` | `need` as a task object or list of tasks | Ask necessary subquestions before the check is complete. Each needs `problem`, `success` and `why`. Omit `data` to inherit it. |
+| Hypothesizer with `also=director` | `"director":{"contract":...,"limits":{}}` or `"director":{"obstacle":"..."}` | Propose an initial rule for an unpinned goal. |
+| Planner with `also=builder` | `"builder":{"answer":...,"explanation":"..."}` | Submit the first candidate when `tasks` is empty. |
 
-Each task checks its required owners before dispatch. A pinned root skips direction. Children need a director. An insufficient cap, including zero, yields `exhausted`. A provider sees fresh requests with the ordinary role-specific context. Custom Python adapters also receive `agent_id`. Keep reviewer state isolated even when calls use the same model.
+When a dependency is requested, the parent waits for all child results and asks for synthesis. A premature answer cannot substitute for that work. A pending note for a second responsibility can require a separate request. A joint reply uses one call and one output allowance. Every accepted result still needs a challenged rule, a certificate, verification and independent review.
 
-For compatible roles MARR may offer one extra responsibility in `also`. A provider can omit the extra field and receive the ordinary separate request. Return the primary response as usual and put any shared artifacts, assumptions or messages at the top level.
+## Exploration and context
 
-| Request | Optional response field | When it applies |
-| --- | --- | --- |
-| Hypothesizer with `also=director` | `"director":{"contract":...,"limits":{}}` or `"director":{"obstacle":"..."}` | First proposal for an unpinned rule. The usual challenge and contract review still apply. |
-| Planner with `also=builder` | `"builder":{"answer":...,"explanation":"..."}` | First candidate when `tasks` is empty. Compilation, verification and proof review still apply. |
+A director can return an `obstacle` when a check is missing. A builder receiving `phase=explore` may respond with a candidate, a necessary dependency when enabled, or an obstacle. The director can see the candidate when formalizing the rule. The model adversary and rule reviewer receive the actual check without a separate field for the provisional solution. Each child author receives `parent` with the immediate trial ID, hypothesis, test and reason for the dependency. A nested target inherits identical `data` from the enclosing goal on model requests. Archives retain the full goal.
 
-Pending notes to the second role require a separate request. A plan with dependencies waits for all child results before construction. A repair always gets a new call with feedback. A combined reply counts once against `max_subagents` and uses one output allowance. Delegation still protects enough calls for separate responses.
+An author can request `{"read":"tree"}` or `{"read":"formats"}` as the entire reply. The next request includes the bounded tree or optional protocol details. Each resource is available once per exchange. Each follow-up consumes the ordinary call and token budget. Custom and study hypothesis programs retain the automatic tree. Judges cannot request this additional context.
+
+## Correcting a response
+
+A failed representation does not invalidate the knowledge it represents. MARR can unwrap a single JSON fence. Duplicate keys, ambiguous objects and nonfinite numbers fail validation. A malformed response, message or contract can trigger a fresh request to the responsible agent with `repair.reason`, `repair.attempt` and, when available, the previous structured object up to 12,000 serialized characters with sensitive fields filtered. Return a complete corrected object. A malformed optional director proposal is corrected separately so a valid hypothesis and candidate survive.
+
+Set `limits.max_repairs` or `--max-repairs` from 0 to 10. The default is one extra call per malformed response. Each dispatched repair counts toward all ordinary spending limits and `usage.repairs`. It consumes no scientific retry, hypothesis or depth. Local study programs have no repair dialogue. A valid negative review or a counterexample follows the scientific retry policy.
+
+| Outcome | Interpretation |
+| --- | --- |
+| `failed` with `invalid_reply` or `invalid_contract` | Protocol repair ended. The trial stops without advancing to another hypothesis. |
+| `failed` with `formalization_failed` | The check remains unresolved at the allowed depth. Another hypothesis may help. |
+| `exhausted` | A budget blocked further work, even if a candidate exists. |
+
+The diagnostic category lives in `stop_kind`. A pending `unverified_candidate` stays separate from an accepted `answer`. A failed attempt stays in the attempt history. A failed run cannot serve as a verified source for reuse.
 
 ## Coordination fields
 

@@ -6,7 +6,7 @@ from html import escape
 from . import __version__
 
 LABEL = {"verified": "Verified", "conditional": "Conditional",
-         "unverifiable": "Unverifiable", "failed": "Attempts exhausted",
+         "unverifiable": "Unverifiable", "failed": "Failed",
          "exhausted": "Budget exhausted", "error": "Execution error"}
 COLOR = {"verified": "ok", "conditional": "warn"}
 
@@ -38,7 +38,12 @@ def branch(n):
     if "hypothesis" in n:
         parts.append("<p><strong>Hypothesis</strong> " + e(n["hypothesis"])
                      + "</p><p><strong>Test</strong> " + e(n["test"]) + "</p>")
-    for key, name in (("claims", "Scope of evidence"), ("reuse", "Rechecked witness"),
+    if n.get("hypothesis_timing") == "co_proposed":
+        parts.append("<p>Exploratory test. The hypothesis and candidate were proposed together.</p>")
+    if "unverified_candidate" in n:
+        parts.append(block("Unverified candidate", code(n["unverified_candidate"]), True))
+    for key, name in (("exploration", "Exploration"), ("stop_kind", "Stop reason"), ("protocol_errors", "Protocol diagnostics"),
+                      ("claims", "Scope of evidence"), ("reuse", "Rechecked witness"),
                       ("alternatives", "Proposed alternatives"), ("strategies", "Selected strategies")):
         if key in n:
             parts.append(block(name, code(n[key]), key == "claims"))

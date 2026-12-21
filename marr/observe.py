@@ -137,7 +137,8 @@ class Monitor:
                           files=[a["name"] for a in n["artifacts"]])
             if "answer" in n:
                 update.update(explanation=clean(n["explanation"]), answer=clean(n["answer"]))
-            for field in ("claims", "check", "reuse", "strategies", "alternatives"):
+            for field in ("claims", "check", "reuse", "strategies", "alternatives",
+                          "stop_kind", "unverified_candidate", "repairs", "hypothesis_timing", "protocol_errors", "exploration"):
                 if field in n:
                     update[field] = clean(n[field])
             task = {**update, "id": base}
@@ -159,7 +160,7 @@ class Monitor:
         elif phase == "combined":
             self.origins[key][event["role"]] = event["agent"]
             update["phase"] = event["role"]
-        elif phase in ("reject", "obstacle", "counterexample"):
+        elif phase in ("reject", "obstacle", "counterexample", "protocol", "candidate"):
             update["diagnostic"] = clean(event["message"])
         elif phase not in ("plan", "contract", "compile", "verify", "review", "reconsider"):
             return
@@ -194,8 +195,8 @@ class Monitor:
                     kind=kind, sender=sender, receiver=receiver,
                     body=clean(body) if self.trace == "full" else None, **extra)
 
-    def prepare(self, node, role, context):
-        if role == "hypothesizer":
+    def prepare(self, node, role, context, *, include_tree=True):
+        if include_tree and role == "hypothesizer":
             context["tree"] = self.context(node)
         inbox = self.pending.get(node, {}).get(role)
         if inbox:
@@ -220,6 +221,11 @@ class Monitor:
                              source_node=source)
 
         deliver(owners.get("hypothesizer"), ("hypothesis", "test"))
+        if "parent" in body:
+            source = body["parent"]["id"]
+            deliver(self.origins[source].get("hypothesizer"), ("parent",), source)
+        if "candidate" in body:
+            deliver(owners.get("builder"), ("candidate",))
         if n.get("origin") == "meta":
             source = n["meta"]["id"]
             deliver(self.origins[source].get("builder", "certificate"), ("contract",), source)
@@ -245,9 +251,7 @@ class Monitor:
 
     def response(self, n, agent, role, reply, phase):
         key = n["id"]
-        self.origins.setdefault(key, {})[role] = agent
-        self.message(key, "reply", agent, "orchestrator", reply, phase=phase, call=agent)
-        notes = reply.pop("messages", [])
+        notes = reply.get("messages", [])
         require(type(notes) is list and len(notes) <= 4, "Invalid outgoing messages")
         validated = []
         for item in notes:
@@ -256,9 +260,14 @@ class Monitor:
                     and type(item["text"]) is str and 0 < len(item["text"].strip()) <= 1024,
                     "Invalid message or protected role")
             validated.append((item["to"], {"from": agent, "text": item["text"]}))
+        for to, _ in validated:
+            available = 16 - len(self.pending.get(key, {}).get(to, []))
+            require(sum(dest == to for dest, _ in validated) <= available, "Task inbox full")
+        self.origins.setdefault(key, {})[role] = agent
+        self.message(key, "reply", agent, "orchestrator", reply, phase=phase, call=agent)
+        reply.pop("messages", None)
         for to, note in validated:
             inbox = self.pending.setdefault(key, {}).setdefault(to, [])
-            require(len(inbox) < 16, "Task inbox full")
             inbox.append(note)
 
     def finish(self, result):
@@ -266,7 +275,8 @@ class Monitor:
         usage = result["usage"]
         self.tree.update(status=result["status"], elapsed_ms=self.ms, messages=self.count)
         self.append("end", status=result["status"], usage={k: usage[k] for k in (
-            "agents", "subagents", "subdivisions", "total_tokens", "cost_usd")})
+            "agents", "subagents", "subdivisions", "repairs", "instruction_chars", "context_chars",
+            "total_tokens", "cost_usd") if k in usage})
         if self.output:
             atomic(self.output / "tree.json", encode(self.tree))
             raw = (self.private / "trace.jsonl").read_text(encoding="utf-8")

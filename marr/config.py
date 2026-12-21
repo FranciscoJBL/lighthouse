@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from itertools import chain, combinations
 import math
 import re
 from .kernel import bounded, encode, require
@@ -13,16 +12,9 @@ PAIRS = {"hypothesizer": "director", "planner": "builder"}
 
 
 def assign_agents(models, limit, programs=()):
-    """Prefer separate owners. Share adjacent work first, never a decision about that work."""
-    owners = {r: r for r in programs or ROLES}
-    if not programs:
-        authors = [r for r in ROLES if r not in ("adversary", "reviewer")]
-        for left, right in chain(PAIRS.items(), combinations(authors, 2)):
-            if len(set(owners.values())) <= limit:
-                break
-            if models[left] == models[right]:
-                owners = {r: owners[left] if owner == owners[right] else owner
-                          for r, owner in owners.items()}
+    """Reuse compatible authors regardless of the ceiling. Charge only on dispatch."""
+    owners = {r: (r if programs or r in ("adversary", "reviewer") else "author", models[r])
+              for r in programs or ROLES}
     ids = {owner: f"agent-{i}" for i, owner in enumerate(dict.fromkeys(owners.values()), 1)}
     return {role: ids[owner] for role, owner in owners.items()}
 
@@ -51,12 +43,13 @@ class Limits:
     max_tokens: int = 32000
     max_output_tokens: int = 1024
     max_agents: int = len(ROLES)
+    max_repairs: int = 1
 
     @classmethod
     def parse(cls, raw):
         require(type(raw) is dict and set(raw) <= set(asdict(cls())), "Unknown limit")
         lim = cls(**raw)
-        maxima = (20, 30, 12, 32, 1000, 10000, 64, 120, 1800, 10**9, 10**6, 10000)
+        maxima = (20, 30, 12, 32, 1000, 10000, 64, 120, 1800, 10**9, 10**6, 10000, 10)
         for (k, v), top in zip(asdict(lim).items(), maxima):
             minimum = 1 if k in ("max_hypotheses", "max_parallel", "verify_seconds", "request_seconds", "max_output_tokens") else 0
             require(type(v) is int and minimum <= v <= top, f"{k} out of range [{minimum}, {top}]")
@@ -179,10 +172,15 @@ class Scope:
                 scope.guarantee -= consumed
                 scope.parent.held -= consumed
 
-    def narrow(self, caps):
-        require(type(caps) is dict and set(caps) <= set(self.keys), "Unknown local quota")
+    @classmethod
+    def validate_caps(cls, caps):
+        require(type(caps) is dict and set(caps) <= set(cls.keys), "Unknown local quota")
         for k, v in caps.items():
             require(type(v) is int and v >= (1 if k == "max_hypotheses" else 0), "Invalid local quota")
+
+    def narrow(self, caps):
+        self.validate_caps(caps)
+        for k, v in caps.items():
             self.cap[k] = min(self.cap[k], v + self.used.get(k, 0))
 
     def descend(self, meta, caps):

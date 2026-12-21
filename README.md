@@ -1,6 +1,6 @@
 # MARR · Multi-Agent Recursive Research
 
-MARR investigates a question by testing hypotheses. Each subquestion follows the same process, even when the subquestion is how to check an answer. Agents share a budget and leave a record of their tests, failed attempts and independent reviews. A reader can recheck an archived certificate without calling a model.
+MARR investigates a question under a shared budget. A researcher can propose a hypothesis, a test and an answer in one reply. A missing piece can open its own investigation, including the question of how to verify the answer. Each result leaves a record of the evidence, failed attempts and independent reviews. A reader can replay an archived certificate without a model.
 
 **Python 3.11+ · MIT · Standard-library core**
 
@@ -67,9 +67,11 @@ Inspect `usage.reused`, the source reference in `tree.json` and the local monito
 
 **Step 0.** Propose a hypothesis and describe an observation that would falsify it. Preserve the original question and success criterion.
 
-The agents then formalize a check, challenge it and solve any dependencies. Each dependency starts at step 0. The parent still needs its own certificate and independent review. A failed attempt can be repaired under the same criterion. If the approach fails and another trial is allowed, the next proposal receives the failure history. The default of three proposals per task includes the first. All trials share the original budget.
+If the input already specifies a check, a direct answer can finish in three calls. One researcher proposes it, an adversary challenges the check and a reviewer judges the result after independent execution. A test proposed alongside its answer is exploratory. A verified answer can still refute the prediction that motivated it. Read the verdicts separately.
 
-A verified answer can refute the prediction that motivated it. Read the two verdicts separately.
+If the check is missing, work on a candidate can continue. A necessary dependency starts at step 0 and receives the parent's hypothesis, test and reason for asking. The parent still needs its own certificate and independent review. A result under a proposed rule stays conditional. If verification cannot finish, inspect `unverified_candidate` in the task report.
+
+A malformed reply can be corrected within the current trial. A failed scientific approach can lead to a fresh hypothesis informed by previous diagnostics. All calls share the original budget. See the [research objectives and rules](docs/architecture.md#research-objectives).
 
 ```sh
 python -m marr run problem.json --config provider.json --max-hypotheses 3 --out runs/search
@@ -136,7 +138,7 @@ An agent may assume multiple responsibilities unless doing so compromises the in
 python -m marr run problem.json --config provider.json --max-agents 3 --max-subagents 18
 ```
 
-This allows up to three distinct agents and 18 calls across the entire tree. Retrying uses another call. A [combined reply](docs/protocol.md#sharing-responsibilities) can cover two responsibilities in one call. Local studies need four separate programs. If the cap cannot preserve independent decisions and configured models, the affected task stops as `exhausted` before its first call.
+This allows up to three distinct agents and 18 calls across the entire tree. Raising either limit leaves capacity available. Compatible author roles share an agent even at higher limits. A [combined reply](docs/protocol.md#sharing-responsibilities) costs one call. A retry, repair or context request that needs another response costs another call. An insufficient agent limit stops the affected work as `exhausted`. Local studies keep four separate programs.
 
 | Limit | Default | Unit |
 |---|---:|---|
@@ -149,6 +151,7 @@ This allows up to three distinct agents and 18 calls across the entire tree. Ret
 | max_meta_depth | 2 | Nested formalization steps |
 | max_hypotheses | 3 | Total proposals per task, including the first |
 | max_retries | 2 | Additional attempts per contract and per proof |
+| max_repairs | 1 | Extra calls per malformed response, configurable from 0 to 10 |
 | max_parallel | 3 | Concurrent requests or certificate checks |
 | verify_seconds | 5 | Timeout per verification process |
 | request_seconds | 90 | HTTP socket timeout |
@@ -163,8 +166,8 @@ For estimated USD charges supply a top-level `prices` map keyed by model with nu
 |---:|---|---|
 | 0 | verified | A witness satisfied the pinned criterion and passed review |
 | 2 | conditional | A witness passed a proposed criterion awaiting semantic approval |
-| 3 | unverifiable | Formalization failed or a pinned criterion admitted a confirmed false positive |
-| 4 | failed | The trial or review attempts ran out |
+| 3 | unverifiable | A circular dependency or a confirmed false positive in a pinned criterion blocked verification |
+| 4 | failed | The available trials, formalization depth or protocol corrections ran out |
 | 5 | exhausted | An operational limit prevented completion |
 | 6 | error | A protocol, configuration or infrastructure problem interrupted the run |
 
