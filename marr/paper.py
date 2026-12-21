@@ -8,7 +8,7 @@ from .config import goal
 from .tree import check_tree, inline, outcome_text, task_index
 from .kernel import encode, require
 from .proof import digest
-from .replay import replay
+from .replay import checked_findings, replay
 from .study import Programs, WITNESS_ROLES
 
 
@@ -91,6 +91,11 @@ def usage_text(usage):
     agents = f"{value('agents')} agents · " if "agents" in usage else ""
     if usage.get("repairs"):
         agents += f"{value('repairs')} protocol repair calls · "
+    if "instruction_chars" in usage:
+        reuse += (f"MARR sent {value('instruction_chars')} instruction and {value('context_chars')} context characters. "
+                  f"Input included {value('cached_tokens')} cached tokens out of {value('input_tokens')}. "
+                  f"Output included {value('reasoning_tokens')} reasoning tokens out of {value('output_tokens')}. "
+                  f"Repairs used {value('repair_tokens')} tokens within the total. ")
     if "subscription" in usage:
         sub = usage["subscription"]
         points = sub.get("points")
@@ -114,7 +119,10 @@ def record(directory, data, result, notes):
     else:
         require(status in ("unverifiable", "failed", "exhausted") and root["status"] == status
                 and encode(root["goal"]) == encode(goal(data)), "Incomplete or inconsistent record")
-        check_tree(result, source)
+        if "findings" in result:
+            checked_findings(source)
+        else:
+            check_tree(result, source)
     path = f"problems/{directory.name}"
     lines = [notes, "", "## Verification record", "",
              f'**{mode.capitalize()} · {status}**', "", outcome_text(root), ""]
@@ -123,7 +131,10 @@ def record(directory, data, result, notes):
     elif status == "conditional":
         lines.append("The certificate passed a proposed rule. Semantic approval and a separate pinned run are pending.")
     else:
-        lines.append("No answer was certified. The task inventory was checked. This outcome does not establish impossibility.")
+        if "findings" in result:
+            lines.append("No answer was certified for the central question. See the inventory for independently checked subcases.")
+        else:
+            lines.append("No answer was certified. The task inventory was checked. This outcome does not establish impossibility.")
     if mode == "research":
         lines.extend(["", "## Hypothesis history", ""])
         for n in [*root["prior"], root]:
@@ -138,6 +149,9 @@ def record(directory, data, result, notes):
             lines.extend(["", "Prediction check on the selected witness · " +
                           inline(root["claims"].get("hypothesis", "untested")) +
                           ". A task certificate alone cannot establish the hypothesis."])
+    if "findings" in result:
+        lines.extend(["", "[Checked witnesses and reviewed methods](results/findings.json) · "
+                      f"Root outcome remains {inline(status)}. Recheck with `python -m marr findings {path}/results`."])
     if usage.get("reused"):
         lines.extend(["", "This run rechecked existing witnesses. See each task report for its source. "
                       "Omit archive imports to request fresh construction."])
@@ -201,13 +215,15 @@ def pull_request(directory, repo, revision):
     status = result["status"]
     check = (f'python -m marr replay problems/{directory.name}/problem.json problems/{directory.name}/results'
              if status in ("conditional", "verified") else f"python -m marr paper problems/{directory.name}")
+    inventory = (f" · [Verified work and reviewed methods]({prefix}results/findings.json)"
+                 if "findings" in result else "")
     return f"""## {inline(root['goal']['problem'])}
 
 **{result['mode'].capitalize()} · {status}**
 
 {section("Abstract")}
 
-[Read the report]({prefix}REPORT.md) · [Inspect the inputs]({prefix}problem.json) · [Check the run]({prefix}results/report.json)
+[Read the report]({prefix}REPORT.md) · [Inspect the inputs]({prefix}problem.json) · [Check the run]({prefix}results/report.json){inventory}
 
 ## Task reports and artifacts
 

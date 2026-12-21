@@ -4,7 +4,7 @@ MARR investigates a question under a shared budget. A researcher can propose a h
 
 **Python 3.11+ · MIT · Standard-library core**
 
-[Architecture](docs/architecture.md) · [Live monitor](docs/observability.md) · [Submit a study](CONTRIBUTING.md) · [Research proposals](https://github.com/FranciscoJBL/marr/pulls?q=is%3Apr+is%3Aopen) · [Accepted studies](problems/README.md)
+[Architecture](docs/architecture.md) · [Validation methods](docs/validation.md) · [Live monitor](docs/observability.md) · [Submit a study](CONTRIBUTING.md) · [Research proposals](https://github.com/FranciscoJBL/marr/pulls?q=is%3Apr+is%3Aopen) · [Accepted studies](problems/README.md)
 
 ## First run
 
@@ -62,6 +62,16 @@ python -m marr replay "$D/problem.json" runs/rechecked
 ```
 
 Inspect `usage.reused`, the source reference in `tree.json` and the local monitor. See [importing and disputing regressions](docs/coordination.md#a-a-confirmed-error-becomes-a-regression-test) before carrying a judgment across runs.
+
+## What survives an unfinished investigation?
+
+A method can be worth keeping even if the answer is still open. A failed parent can also have solved subquestions. Inspect a run locally, including an exhausted one, without invoking a model.
+
+```sh
+python -m marr findings RUN_DIR
+```
+
+The command checks the archive and lists reviewed methods and certified witnesses separately, with their assumptions and dependencies. Read `root_status` for the original outcome. A successful inspection never upgrades that outcome. For a new authorized run, `--reuse-methods RUN_DIR` offers eligible checks on the exact same target. Use `--reuse RUN_DIR` to offer matching witnesses. Both paths require fresh scrutiny. See [scope and examples](docs/validation.md).
 
 ## Every task starts with a hypothesis
 
@@ -128,7 +138,7 @@ Use [the chat configuration](config/chat.json) as a starting point. Set the full
 python -m marr run problem.json --config provider.json --out runs/research
 ```
 
-Provide a JSON object containing `problem`, `success` and optional `data`. Use an optional `contract` with `kind` set to `python`, a witness description in `format` and a boolean expression in `predicate`. Omit the contract to request discovery. The [protocol](marr/chat.py) defines the roles and response formats. The endpoint must accept non-streaming chat requests with `max_completion_tokens`, return JSON text in `choices[0].message.content` and report prompt and completion counts in `usage`. Set `distinct_reviewer_model` to true to require a separate reviewer model ID.
+Provide a JSON object containing `problem`, `success` and optional `data`. Omit `contract` to request discovery or pin a [validation method](docs/validation.md#executable-methods). A `python` method takes a witness description in `format` and a restricted boolean expression in `predicate`. The `shortest_path` method checks a route and its optimality certificate. The [protocol](marr/chat.py) defines the roles and response formats. The endpoint must accept non-streaming chat requests with `max_completion_tokens`, return JSON text in `choices[0].message.content` and report prompt and completion counts in `usage`. Set `distinct_reviewer_model` to true to require a separate reviewer model ID.
 
 ## Limits and billing
 
@@ -156,7 +166,7 @@ This allows up to three distinct agents and 18 calls across the entire tree. Rai
 | verify_seconds | 5 | Timeout per verification process |
 | request_seconds | 90 | HTTP socket timeout |
 
-The [ledger](marr/meter.py) reserves serialized request bytes plus 256 tokens for framing and the maximum completion. It then settles against provider usage. Requests in flight share the same allowance. A missing or inconsistent count stops new dispatch. Unknown token totals and charges are null. Zero tokens blocks HTTP before dispatch. Providers can exceed the framing assumption or ignore output ceilings. Use provider enforcement for strict monetary limits.
+The [ledger](marr/meter.py) reserves serialized request bytes plus 256 tokens for framing and the maximum completion. It then settles against provider usage. Input plus output is the token total. [Cache, reasoning and repair counts](docs/subscriptions.md#reading-a-call) describe parts of that total. Requests in flight share the same allowance. A missing or inconsistent count stops new dispatch. Unknown token totals and charges are null. Zero tokens blocks HTTP before dispatch. Providers can exceed the framing assumption or ignore output ceilings. Use provider enforcement for strict monetary limits.
 
 For estimated USD charges supply a top-level `prices` map keyed by model with numeric `input`, `output` and optional `cached` rates per million tokens. The cached rate defaults to the input rate. Unpriced calls have unknown cost. Study programs declare local computation. Their accounting excludes editorial work, subscriptions, external tools and any network activity outside the built-in client.
 

@@ -4,7 +4,8 @@ import ast
 
 from .config import Scope, goal
 from .coordination import hypothesis_check
-from .kernel import FUNCS, Invalid, contract, encode, require
+from .kernel import FUNCS, Invalid, encode, require
+from .validation import method
 
 
 def json_type(value):
@@ -82,9 +83,11 @@ def decision_fields(decision, level):
         return
     require("obstacle" not in decision, "Send either contract or obstacle")
     try:
-        contract(decision["contract"], level)
+        method(decision["contract"], level)
     except (ValueError, SyntaxError, RecursionError) as exc:
-        expected = "calibration with format and cases" if level else "python with format and predicate"
+        expected = "calibration with format and cases" if level else "a registered method with kind and format"
+        if not level and isinstance(decision["contract"], dict) and decision["contract"].get("kind") == "python":
+            expected = "python with format and predicate"
         detail = str(exc)[:240]
         if not level and detail.startswith("Unsupported"):
             detail = predicate_hint(decision["contract"]) or detail

@@ -43,6 +43,7 @@ def branch(n):
     if "unverified_candidate" in n:
         parts.append(block("Unverified candidate", code(n["unverified_candidate"]), True))
     for key, name in (("exploration", "Exploration"), ("stop_kind", "Stop reason"), ("protocol_errors", "Protocol diagnostics"),
+                      ("validation", "Reviewed method"), ("method_source", "Method source"),
                       ("claims", "Scope of evidence"), ("reuse", "Rechecked witness"),
                       ("alternatives", "Proposed alternatives"), ("strategies", "Selected strategies")):
         if key in n:
@@ -133,6 +134,13 @@ def audits(node):
 def usage_panel(u):
     def fmt(x):
         return "Unknown" if x is None else f"{x:,}"
+    details = ""
+    if "instruction_chars" in u:
+        details = (f'<p>Input {fmt(u["input_tokens"])} tokens including {fmt(u["cached_tokens"])} cached. '
+                   f'Output {fmt(u["output_tokens"])} including {fmt(u["reasoning_tokens"])} reasoning. '
+                   f'Repairs accounted for {fmt(u["repair_tokens"])} of the total.</p>'
+                   f'<p>MARR supplied {fmt(u["instruction_chars"])} instruction characters and '
+                   f'{fmt(u["context_chars"])} context characters.</p>')
     if "subscription" in u:
         sub = u["subscription"]
         def points(v):
@@ -141,15 +149,17 @@ def usage_panel(u):
         return (f'<div class="metrics"><div><strong>{fmt(u["total_tokens"])}</strong><span>CLI tokens</span></div>'
                 f'<div><strong>{points(sub["points"])}</strong><span>Observed account change · {cap}</span></div>'
                 f'<div><strong>{u["plan_calls"]}</strong><span>Subscription calls</span></div></div>'
-                + block("Plan windows and role usage", code(u)))
+                + details + block("Plan windows and role usage", code(u)))
     cost = "Unknown" if u["cost_usd"] is None else "USD " + e(u["cost_usd"])
     return (f'<div class="metrics"><div><strong>{fmt(u["total_tokens"])}</strong><span>Tokens used · '
             f'{fmt(u["max_tokens"])} limit</span></div><div><strong>{cost}</strong><span>Estimated API cost</span>'
             f'</div><div><strong>{fmt(u["api_calls"])}</strong><span>API calls</span></div></div>'
-            + block("Token counts and per-call charges", code(u)))
+            + details + block("Token counts and per-call charges", code(u)))
 
 
 def html_report(r):
+    inventory = (' · <a href="findings.json">Checked witnesses and reviewed methods</a>'
+                 if "findings" in r else "")
     n, usage, lim = r["root"], r["usage"], r["settings"]["limits"]
     outcome = e(n.get("explanation", n["reason"]))
     ans = code(json.dumps(n["answer"], ensure_ascii=False)) if "answer" in n else ""
@@ -177,7 +187,7 @@ def html_report(r):
 <div><strong>{count}</strong><span>Compiled certificates</span></div></div>
 <section class="result"><span class="label">RESULT</span>{ans}<p>{outcome}</p></section>
 <p class="note">{note}</p>{("<h2>Adversarial checks</h2>" + audits(n)) if n.get("audits") else ""}
-<h2>Run usage</h2>{usage_panel(usage)}<h2>Task tree</h2><p><a href="tasks/REPORT.md">Open task reports and attachments</a></p>
+<h2>Run usage</h2>{usage_panel(usage)}<h2>Task tree</h2><p><a href="tasks/REPORT.md">Open task reports and attachments</a>{inventory}</p>
 {branch(n)}<h2>Reproducibility</h2>
 {block("Original problem",code(n["goal"]))}{block("Models and budgets",code(r["settings"]))}
 {block("Event log · "+str(len(r["events"])), "<table>"+rows+"</table>")}

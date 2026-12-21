@@ -12,7 +12,7 @@ from .engine import Research
 from .observe import PRIVATE
 from .study import Programs
 from .paper import manuscript, pull_request
-from .replay import pin, replay
+from .replay import checked_findings, pin, replay
 
 
 def read(path):
@@ -56,7 +56,9 @@ def main():
         command.add_argument("--web-config", help="Opt into a bounded web search policy from a JSON file")
         command.add_argument("--trace", choices=("full", "metadata"), help="Record traffic locally, optionally omit bodies")
         command.add_argument("--reuse", action="append", default=[], metavar="RESULTS",
-                             help="Replay a successful archive and consider exact matching witnesses")
+                             help="Recheck exact matching witnesses, including completed work in partial archives")
+        command.add_argument("--reuse-methods", action="append", default=[], metavar="RESULTS",
+                             help="Reconsider reviewed validation methods for matching targets")
         command.add_argument("--regressions-from", action="append", default=[], metavar="JSON",
                              help="Import an inspected regressions.json file")
         command.add_argument("--dispute", action="append", default=[], metavar="ID",
@@ -70,6 +72,8 @@ def main():
     pr.add_argument("directory")
     pr.add_argument("--repo", required=True, help="GitHub owner/repo containing the submitted revision")
     pr.add_argument("--revision", help="Full Git commit SHA. Defaults to HEAD")
+    findings = sub.add_parser("findings", help="Recheck and list completed work, even in an unfinished run")
+    findings.add_argument("directory")
     for mode, desc in [("replay", "Recheck certificates"), ("pin", "Export contract for review")]:
         cmd = sub.add_parser(mode, help=desc)
         cmd.add_argument("problem")
@@ -78,6 +82,10 @@ def main():
             cmd.add_argument("destination")
     args = parser.parse_args(None if len(sys.argv) > 1 else ["demo"])
     try:
+        if args.command == "findings":
+            result, inventory = checked_findings(args.directory)
+            print(json.dumps({"root_status": result["status"], **inventory}, indent=2, ensure_ascii=False))
+            return 0
         if args.command == "skill":
             print(json.dumps(install_skill(args.install), indent=2))
             return 0
@@ -172,7 +180,8 @@ def main():
             def log(e):
                 print(f"[{e['node']}] {e['phase']} · {e['message']}", file=sys.stderr, flush=True)
             engine = Research(settings, agents=programs, output=out, progress=None if args.quiet else log,
-                              reuse=args.reuse, regressions=args.regressions_from, dispute=args.dispute)
+                              reuse=args.reuse, reuse_methods=args.reuse_methods,
+                              regressions=args.regressions_from, dispute=args.dispute)
             report = asyncio.run(engine.run(problem))
             if args.command == "run" and args.problem is None:
                 (out / "problem.json").write_text(json.dumps(problem, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -181,6 +190,7 @@ def main():
                        "unverified_candidate": report["root"].get("unverified_candidate"),
                        "stop_kind": report["root"].get("stop_kind"),
                        "hypothesis": report["root"].get("hypothesis"), "test": report["root"].get("test"),
+                       "findings": str(out / "findings.json"),
                        "claims": report["root"]["claims"], "regressions": str(out / "regressions.json"),
                        "monitor": str(out / PRIVATE / "monitor.html"), "tree": str(out / "tree.json"),
                        "report": str(out / "report.html"), "tasks": str(out / "tasks/REPORT.md")}

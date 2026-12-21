@@ -20,7 +20,7 @@ If a judgment looks wrong, pass `--dispute ID` with the import. When that candid
 
 ## B. Delegate only the surplus
 
-The planner receives `delegation` with the closing call count (`finish`), reserved calls per child (`per_child`), an upper bound on the number of children (`affordable`) and a token hold for the parent (`parent_tokens`). The planner may propose a leaf. The engine checks the complete plan again before starting any child.
+The planner receives `delegation` with the closing call count (`finish`), reserved calls per child (`per_child`), an upper bound on the number of children (`affordable`) and token estimates for the parent (`parent_tokens`) and one child opening (`opening_tokens`). The planner may propose a leaf. The engine checks the complete plan again before starting any child.
 
 | Work remaining | Calls reserved for separate replies |
 | --- | ---: |
@@ -28,14 +28,17 @@ The planner receives `delegation` with the closing call count (`finish`), reserv
 | Formalization child | Ordinary child plus 2 for checking the target |
 | Parent after ordinary subdivision | 2 for construction and review |
 | Parent delegating before its rule is checked | 2 for construction and review, plus 1 for a pinned rule or 3 for a proposed rule |
-| Parent after delegating formalization | 2, plus 1 if planning is still needed |
+| Parent with a ready candidate after formalization | 1 for review |
+| Parent still needing construction after formalization | 2, plus 1 if planning is still needed |
 | Parent that is itself a formalization task | Add 2 for checking its target |
 
 A research task that has already spent five of 48 calls can allocate at most five ordinary children. Six would require 42 calls plus two for the parent, exceeding the 43 that remain. Admission assumes fresh work. It does not bank hypothetical savings from reuse. The group is rejected as exhausted when a local cap or the shared limit is insufficient. The engine never silently drops required dependencies.
 
 Each active sibling has a protected minimum. Everyone can use the remaining surplus within their own caps. A call consumes its branch's reservation first. Reservations are released when the group exits, including on failure. Reservations never count as spent calls. A [shared response](protocol.md#sharing-responsibilities) can save a call. Admission assumes separate replies because a provider may decline the extra responsibility.
 
-For the built-in chat client, the parent also protects the serialized part of its closing requests already known at delegation, including instructions, the current goal and contract when available, framing and output allowances. Child results, future messages and candidate answers have unknown size. Every actual request still needs admission. A plan can therefore still exhaust its allowance. Custom providers must enforce their own token limits.
+For chat and subscription clients, reserve only outstanding work. A candidate awaiting formalization still needs proof review with its answer and explanation. A pending builder message or new child result can require synthesis. The parent protects known message content, framing and output allowances for the decisions that remain.
+
+Before receiving a plan, the planner sees a provisional upper bound on affordable children. Once the tasks are known, the engine prices each first request with its own goal, input and parent context. It records the combined amount as `group_opening_tokens`. If the group and parent cannot fit, the group stops before any child starts. A sibling cannot use another child's opening credit. Later replies, retries, new contracts and native CLI overhead can still exhaust the allowance. A hold is released or replaced by an actual request reservation. Only measured usage counts as spent.
 
 ## C. Reuse evidence, then verify again
 
@@ -51,7 +54,7 @@ python -m marr study "$D" --reuse "$D/results" --out runs/rechecked
 python -m marr replay "$D/problem.json" runs/rechecked
 ```
 
-Repeat `--reuse RESULTS` to load more archives. Import replays the selected certificate paths using the installed kernel. It never executes the archived study programs. The separate `study` command runs programs from the selected study directory. A corrupt archive fails before dispatch. The first exact match supplies the witness. No private transcript, instructions, assumptions or claims of consensus travel with it.
+Repeat `--reuse RESULTS` to load more archives. Import checks the archived certificates using the installed kernel. For a new indexed archive this includes verified work from incomplete runs and earlier hypotheses. Use [`--reuse-methods RESULTS`](validation.md) to offer a method independently of any witness. A pinned rule and a new explicit proposal take precedence. It never executes the archived study programs. The separate `study` command runs programs from the selected study directory. A corrupt archive fails before dispatch. The first exact match supplies the witness. No private transcript, instructions, assumptions or claims of consensus travel with it.
 
 The `reuse` object identifies the producer node, proof digest, obligation digest and source run. A source is `current` or the digest of the canonical archived report. The consumer carries its own proof so replay can run without the old directory. External provenance can be checked against the original archive. A digest alone does not authenticate an author. The viewer draws local links in purple and lets readers inspect the source.
 
@@ -89,6 +92,6 @@ Any role may report up to eight `assumptions` per response. A source-backed clai
 
 ## Reproduction and compatibility
 
-Both `run` and `study` accept `--reuse`, `--regressions-from` and `--dispute`. The corresponding keyword arguments to `Research` are `reuse`, `regressions` and `dispute`, each a sequence. Imports are explicit and local. Review source permissions and any free text before sharing.
+Both `run` and `study` accept `--reuse`, `--reuse-methods`, `--regressions-from` and `--dispute`. The corresponding keyword arguments to `Research` are `reuse`, `reuse_methods`, `regressions` and `dispute`, each a sequence. Imports are explicit and local. Review source permissions and any free text before sharing.
 
 Run records use version 4. Versions 2 and 3 retain their replay paths. Version 4 checks the task inventory, prediction outcomes, regression inventory and local certificate references. Replay checks the selected witness and the recorded probes. It cannot replay human judgment, model reasoning or the state of the public web. Report the distinction between a reused witness and a fresh construction.

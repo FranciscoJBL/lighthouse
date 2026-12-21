@@ -22,12 +22,14 @@ def obligation(node):
     return fingerprint([target_id(node), node["contract"]])
 
 
-def selected(node):
-    yield node
-    if node["meta"]:
-        yield from selected(node["meta"])
-    for child in node["children"]:
-        yield from selected(child)
+def support(node):
+    """Immediate verified inputs and assumptions carried along their selected paths."""
+    children = [c for c in [*node["children"], node.get("meta")] if c and c["status"] == "verified"]
+    claims = list(node.get("assumptions", []))
+    for child in children:
+        claims.extend(support(child)["assumptions"])
+    return {"dependencies": [c["id"] for c in children],
+            "assumptions": list({encode(c): c for c in claims}.values())}
 
 
 def hex_id(value):
@@ -39,21 +41,33 @@ class Knowledge:
 
     def __init__(self):
         self.certificates = {}
+        self.methods = {}
         self.negatives = {}
         self.active_targets = set()
         self.disputed = set()
         self.imports = []
 
-    def load(self, archives, regressions, disputes):
-        from .replay import replay
-        for path in archives:
-            path = Path(path)
-            record = json.loads((path / "report.json").read_text(encoding="utf-8"))
-            replay(record["root"]["goal"], path, _record=record)
+    def load(self, archives, regressions, disputes, methods=()):
+        from .replay import checked_findings
+        from .tree import entries
+        witnesses, rules = list(map(Path, archives)), list(map(Path, methods))
+        for path in dict.fromkeys(witnesses + rules):
+            record, inventory = checked_findings(path)
             source = fingerprint(record)
             self.imports.append(source)
-            for n in selected(record["root"]):
-                self.remember(n, source)
+            nodes = {n["id"]: n for _, _, n, _ in entries(record["root"])}
+            if path in witnesses:
+                require(inventory["witnesses"], "Archive has no replayable witnesses")
+                for row in inventory["witnesses"]:
+                    self.remember(nodes[row["node"]], source)
+            if path in rules:
+                eligible = [m for m in inventory["methods"] if m["rejected_example"]]
+                require(eligible, "No reviewed method with a demonstrated rejection")
+                for row in eligible:
+                    n = nodes[row["node"]]
+                    link = {"run": source, "node": n["id"], "obligation": obligation(n),
+                            "assumptions": row["assumptions"], "dependencies": row["dependencies"]}
+                    self.methods.setdefault(target_id(n), (link, n["contract"]))
         for path in regressions:
             rows = json.loads(Path(path).read_text(encoding="utf-8"))
             require(type(rows) is list, "Expected a regression list")
@@ -73,7 +87,7 @@ class Knowledge:
             return
         key = obligation(n)
         origin = {"obligation": key, "run": source, "node": n["id"],
-                  "proof": n["attempts"][-1]["sha256"]}
+                  "proof": n["attempts"][-1]["sha256"], **support(n)}
         self.certificates.setdefault(key, (origin, n["answer"]))
 
     def record(self, node, answer, reason):

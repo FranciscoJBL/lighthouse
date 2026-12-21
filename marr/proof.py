@@ -6,13 +6,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .kernel import Invalid, contract, encode, require
+from .kernel import Invalid, encode, require
+from .validation import validate_payload
 
 
 def render(payload):
     raw = encode(payload)
     require(len(raw) <= 512000, "Certificate too large")
     base = Path(__file__).with_name("kernel.py").read_text(encoding="utf-8")
+    if validate_payload(payload):
+        base += "\n" + Path(__file__).with_name("validation.py").read_text(encoding="utf-8")
+        base += "\nverify = verify_extended\n"
     # Keep the entire payload in one quoted string literal.
     return (base + "\n\nPAYLOAD = json.loads(" + repr(raw) + ")\n"
             "if __name__ == '__main__':\n"
@@ -23,9 +27,6 @@ def render(payload):
 
 class Compiler:
     def build(self, payload):
-        contract(payload["contract"], payload["level"])
-        if payload["level"]:
-            contract(payload["answer"], payload["level"] - 1)
         code = render(payload)
         compile(code, "certificate.py", "exec")
         return code

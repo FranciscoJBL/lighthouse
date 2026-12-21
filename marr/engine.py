@@ -10,9 +10,10 @@ from pathlib import Path
 from .artifacts import Attachments
 from .chat import BadResponse, Chat
 from .config import PAIRS, Exhausted, Scope, assign_agents, config, goal
-from .coordination import Alternatives, Knowledge, claims, hypothesis_check, obligation
+from .coordination import Alternatives, Knowledge, claims, hypothesis_check, obligation, support, target_id
 from .study import Programs
-from .kernel import Invalid, contract, encode, require
+from .kernel import Invalid, encode, require
+from .validation import method
 from .meter import Ledger
 from .plans import Plan
 from .observe import Monitor, clean
@@ -78,7 +79,7 @@ class Research:
     """Create one instance per run. Providers implement ask(role, model, context)."""
 
     def __init__(self, settings=None, agents=None, output=None, progress=None, *,
-                 reuse=(), regressions=(), dispute=()):
+                 reuse=(), reuse_methods=(), regressions=(), dispute=()):
         self.cfg = config({} if settings is None else settings)
         self.web = Discovery(self.cfg.get("web", {}))
         self.attachments = Attachments()
@@ -98,7 +99,7 @@ class Research:
         self.remote = isinstance(self.agents, (Chat, Plan))
         self.ledger = Ledger(self.cfg)
         self.knowledge = Knowledge()
-        self.knowledge.load(reuse, regressions, dispute)
+        self.knowledge.load(reuse, regressions, dispute, reuse_methods)
         self.alternatives = Alternatives()
         self.siblings = {}
         self.scope = Scope(self.cfg["limits"])
@@ -203,17 +204,84 @@ class Research:
             self.emit(node, "evidence", candidate["reason"], confidence=candidate["confidence"])
         return reply
 
-    def capacity(self, scope, node, meta=False, planning=False, before_rule=False):
-        # Protect all separate calls. Optional combined replies can release spare capacity.
-        closing = ["builder", "reviewer"]
-        if node["level"]:
-            closing.extend(["adversary", "reviewer"])
-        if meta and not node.get("unverified_candidate") and not node.get("children"):
-            closing.append("planner")
+    def ready_candidate(self, node):
+        if node.get("requires_synthesis") or self.monitor.pending.get(node.get("id"), {}).get("builder"):
+            return None
+        return node.get("unverified_candidate")
+
+    def quote(self, role, context):
+        if not self.remote:
+            return 0
+        if isinstance(self.agents, Plan) and self.agents.budget.limit is not None:
+            context["remaining"] = dict(context["remaining"], plan_points=99.99999999)
+        body = self.agents.prepare(role, self.cfg["roles"][role], context)
+        return sum(self.ledger.envelope(body))
+
+    def closing(self, node, meta, before_rule):
+        """Reserve for pending decisions. A method child can return to an existing witness."""
+        ready = self.ready_candidate(node) if meta else None
+        known = self.results(node) if node.get("children") else []
         if before_rule:
-            closing.append("adversary")
             if "contract" not in node["goal"]:
-                closing.extend(["director", "reviewer"])
+                yield "director", {"feedback": None}
+                yield "reviewer", {"phase": "contract"}
+            yield "adversary", {}
+        if not ready:
+            if meta and not known and "unverified_candidate" not in node:
+                yield "planner", {}
+            yield "builder", {"children": known, "previous": None, "attempt": 1}
+        yield "reviewer", {"phase": "proof", "children": known, **(ready or {})}
+        if node["level"]:
+            # The method must also pass challenge and review on the original target.
+            yield "adversary", {"target_check": True}
+            yield "reviewer", {"phase": "contract", "target_check": True}
+
+    def closing_tokens(self, node, scope, role, fields):
+        context = {"goal": compact_goal(node["goal"]), "level": node["level"],
+                   "remaining": scope.remaining(), **fields}
+        if context.pop("target_check", False):
+            context.update(goal=compact_goal(node["goal"]["target"]), level=node["level"] - 1)
+            if self.ready_candidate(node):
+                context["contract"] = node["unverified_candidate"]["answer"]
+        elif "contract" in node or "contract" in node["goal"]:
+            context["contract"] = node.get("contract", node["goal"].get("contract"))
+            context["goal"].pop("contract", None)
+        if role in SEARCH_ROLES:
+            context.update({k: node[k] for k in ("hypothesis", "test") if k in node})
+            if node.get("id") in self.briefs:
+                context["parent"] = self.briefs[node["id"]]
+            if role in ("director", "builder") and "unverified_candidate" in node:
+                context["candidate"] = node["unverified_candidate"]
+            other = self.companion(node, role)
+            if other:
+                context["also"] = other
+            self.monitor.prepare(node.get("id"), role, context, include_tree=False)
+            if self.web.provider != "off":
+                context["web"] = {"provider": self.web.provider, "remaining": self.web.limit - self.web.used,
+                                  "results": []}
+        return self.quote(role, context)
+
+    def opening_tokens(self, scope, parent, goal, why, meta):
+        if not self.remote:
+            return 0
+        remaining = scope.remaining()
+        ctx = {"goal": compact_goal(goal), "level": parent["level"] + 1 if meta else 0,
+               "remaining": remaining, "number": 1, "failures": [],
+               "can_answer": self.owners["hypothesizer"] == self.owners["builder"]}
+        if "hypothesis" in parent:
+            ctx["parent"] = self.brief(parent, why)
+        if self.owners["director"] == self.owners["hypothesizer"]:
+            ctx["also"] = "director"
+        if self.owners["planner"] == self.owners["hypothesizer"]:
+            # Include the dependency instructions whenever the child could need them.
+            ctx["can_delegate"] = bool(remaining["max_depth"] and remaining["max_subdivisions"])
+        if self.web.provider != "off":
+            ctx["web"] = {"provider": self.web.provider, "remaining": self.web.limit - self.web.used,
+                          "results": []}
+        return self.quote("hypothesizer", ctx)
+
+    def capacity(self, scope, node, meta=False, planning=False, before_rule=False):
+        closing = list(self.closing(node, meta, before_rule))
         finish = len(closing)
         minimum = 7 + 2 * int(meta)
         remaining = scope.remaining()
@@ -223,26 +291,25 @@ class Research:
             affordable = min(affordable, remaining["max_subdivisions"])
         if not remaining["max_depth"] or (meta and not remaining["max_meta_depth"]):
             affordable = 0
-        # Unlike a pinned root, all children need a director.
         if len(set(self.owners.values())) > self.cfg["limits"]["max_agents"]:
             affordable = 0
-        # Reserve only known parent envelopes. Unknown future answers and
-        # dependencies still pass through the ordinary per-request admission gate.
-        tokens = 0
-        if isinstance(self.agents, (Chat, Plan)):
-            known = {k: node[k] for k in ("goal", "level", "hypothesis", "test", "contract") if k in node}
-            for role in closing:
-                other = self.companion(node, role)
-                context = dict(known, also=other) if other else known
-                if role == "reviewer":
-                    context = dict(context, phase="proof")
-                if role in ("director", "builder") and "unverified_candidate" in node:
-                    context = dict(context, candidate=node["unverified_candidate"])
-                body = self.agents.prepare(role, self.cfg["roles"][role], context)
-                tokens += sum(self.ledger.envelope(body))
-            if tokens >= self.ledger.available():
-                affordable = 0
-        return {"finish": finish, "per_child": minimum, "affordable": affordable, "parent_tokens": tokens}
+        tokens = opening = 0
+        if self.remote:
+            tokens = sum(self.closing_tokens(node, scope, role, fields) for role, fields in closing)
+            if affordable:
+                why = node.get("obstacle", "") if meta else ""
+                # Ordinary task text and optional data are unknown until a plan arrives.
+                spec = meta_target(node["goal"], why) if meta else {"problem": "", "success": "", "data": {}}
+                opening = self.opening_tokens(scope.descend(meta, {}), node, spec, why, meta)
+                available = self.ledger.available(scope) - tokens
+                if planning:
+                    available -= self.quote("planner" if not before_rule else "hypothesizer",
+                                            {"goal": compact_goal(node["goal"]), "remaining": remaining})
+                affordable = min(affordable, max(0, available // opening))
+                if self.ledger.blocked:
+                    affordable = 0
+        return {"finish": finish, "per_child": minimum, "affordable": affordable,
+                "parent_tokens": tokens, "opening_tokens": opening}
 
     def repair(self, node, role, error, count, rejected=None):
         kind = "invalid_contract" if role == "director" else "invalid_reply"
@@ -299,14 +366,14 @@ class Research:
             if self.remote:
                 if plan:
                     self.agents.budget.check()
-                    if self.ledger.blocked or self.ledger.available() <= 0:
+                    if self.ledger.blocked or self.ledger.available(scope) <= 0:
                         raise Exhausted("Token budget unavailable for a subscription call")
                     await asyncio.to_thread(self.agents.admit, model)
                     allowance = self.agents.budget
                     if allowance.limit is not None:
                         context["remaining"]["plan_points"] = round(allowance.limit - allowance.spent(), 8)
                 body = self.agents.prepare(role, model, copy.deepcopy(context))
-                ticket = self.ledger.reserve(body)
+                ticket = self.ledger.reserve(body, scope)
                 metrics = dict(instruction_chars=len(body["messages"][0]["content"]),
                                context_chars=len(body["messages"][1]["content"]))
             else:
@@ -328,7 +395,7 @@ class Research:
                         envelope = await asyncio.to_thread(self.agents.send, body)
                     finally:
                         row = self.ledger.settle(ticket, model, agent, envelope.get("usage"))
-                        row["agent_id"] = owner
+                        row.update(agent_id=owner, task=node["id"], role=role, decision=phase, **metrics)
                         try:
                             if plan:
                                 await asyncio.to_thread(self.agents.settle, row, envelope, node["id"])
@@ -378,7 +445,8 @@ class Research:
     async def review(self, node, scope, phase, **content):
         result = await self.ask(node, scope, "reviewer", phase=phase, **content)
         reason = result["reason"]
-        self.emit(node, "review", reason, stage=phase, accepted=result["accept"])
+        binding = {"obligation": obligation(node)} if phase in ("contract", "proof") else {}
+        self.emit(node, "review", reason, stage=phase, accepted=result["accept"], **binding)
         return result["accept"], reason
 
     async def run(self, problem):
@@ -386,7 +454,7 @@ class Research:
         source = goal(copy.deepcopy(problem))
         require(not self.study or "contract" in source, "A computational study requires an input contract")
         if "contract" in source:
-            contract(source["contract"], 0)
+            method(source["contract"], 0)
         if self.output:
             self.output.mkdir(parents=True, exist_ok=False)
             (self.output / "proofs").mkdir()
@@ -411,6 +479,8 @@ class Research:
         if self.remote:
             for key in ("instruction_chars", "context_chars"):
                 result["usage"][key] = sum(e[key] for e in calls)
+        result["usage"]["repair_tokens"] = (sum(row["total_tokens"] for row in self.ledger.calls
+                                              if row.get("repair")) if not self.ledger.uncertain else None)
         result["usage"]["reused"] = sum(e["phase"] == "reuse" for e in self.events)
         if self.web.provider != "off":
             result["usage"].update(web_searches=self.web.used, web_provider=self.web.provider)
@@ -422,10 +492,14 @@ class Research:
         if self.custom:
             result["settings"]["backend"] = "custom"
             if not getattr(self.agents, "offline", False) and not isinstance(self.agents, Chat):
-                result["usage"].update(input_tokens=None, cached_tokens=None, output_tokens=None,
-                                       total_tokens=None, cost_usd=None, api_calls=None)
+                for key in result["usage"]:
+                    if (key.endswith("_tokens") and key != "max_tokens") or key in ("cost_usd", "api_calls"):
+                        result["usage"][key] = None
         if self.study:
             result["settings"].update(backend="study", programs=self.agents.fingerprints)
+        from .tree import findings
+        result["findings"] = findings(root)
+        result["usage"]["reused_methods"] = sum(m["origin"] == "reuse_method" for m in result["findings"]["methods"])
         if self.output:
             from .report import html_report
             from .tree import write_tree
@@ -516,13 +590,15 @@ class Research:
                     if "contract" not in item and decision is None:
                         await self.explore(node, scope, lineage, "Use the requested results to construct a candidate.")
                 await self.formalize(node, scope, lineage, decision)
+                if node["origin"] != "input":
+                    node["validation"] = {"kind": node["contract"]["kind"], "obligation": obligation(node),
+                                          "scope": target_id(node), "status": "reviewed", **support(node)}
+                    self.emit(node, "validation", "Validation method reviewed for this target")
                 # Only siblings wait on each other. Ancestors cannot block a descendant.
                 key = obligation(node)
                 async with self.siblings.setdefault((parent, key), asyncio.Lock()):
                     cached = self.knowledge.certificates.get(key)
-                    initial = node.get("unverified_candidate")
-                    if node.get("requires_synthesis") or self.monitor.pending.get(node["id"], {}).get("builder"):
-                        initial = None
+                    initial = self.ready_candidate(node)
                     if cached:
                         self.emit(node, "plan", "Recheck an existing witness against this contract")
                     elif self.study:
@@ -617,6 +693,13 @@ class Research:
             if defect:
                 raise Stop("unverifiable", "Pinned contract requires correction. " + defect, retry=False)
             return
+        imported = self.knowledge.methods.get(target_id(node))
+        if imported and (decision is None or "obstacle" in decision):
+            link, rule = imported
+            decision = {"contract": copy.deepcopy(rule)}
+            self.emit(node, "reuse_method", "Reconsider a reviewed method", source=link)
+        else:
+            imported = None
         feedback = None
         explored = bool(node.get("unverified_candidate") or node.get("exploration"))
         for round_id in range(scope.cap["max_retries"] + 1):
@@ -634,12 +717,16 @@ class Research:
             if "contract" not in decision:
                 obstacle = text_field(decision, "obstacle")
                 break
-            node["contract"] = contract(decision["contract"], level)
+            node["contract"] = method(decision["contract"], level)
             obstacle = await self.challenge(node, scope)
             if not obstacle:
                 approved, obstacle = await self.review(node, scope, "contract")
                 if approved:
                     node["origin"] = "director"
+                    if imported and round_id == 0:
+                        node["origin"] = "reuse_method"
+                        node["method_source"] = link
+                        node.setdefault("assumptions", []).extend(link["assumptions"])
                     self.emit(node, "contract", "Proposed contract passed review")
                     return
             feedback = {"rejected": node.pop("contract"), "reason": obstacle}
@@ -660,7 +747,7 @@ class Research:
             node["stop_kind"] = sub.get("stop_kind", "formalization_failed")
             raise Stop(sub["status"], f"No contract obtained at {sub['id']}: {sub['reason']}",
                        retry=node["stop_kind"] not in ("invalid_reply", "invalid_contract"))
-        node["contract"] = contract(sub["answer"], level)
+        node["contract"] = method(sub["answer"], level)
         node["origin"] = "meta"
         node["audits"].extend(sub.pop("target_audits"))
         self.emit(node, "contract", "Contract recovered from the meta-task")
@@ -685,7 +772,7 @@ class Research:
             spec.setdefault("data", node["goal"]["data"])
             prepared.append((goal(spec, child=True), why, task.get("limits", {})))
         branches = [scope.descend(False, caps) for _, _, caps in prepared]
-        with self.delegation(node, scope, branches, before_rule=early):
+        with self.delegation(node, scope, branches, before_rule=early, tasks=prepared):
             scope.reserve("max_subdivisions", len(tasks))
             self.emit(node, "plan", f"{len(tasks)} dependencies", why=[t[1] for t in prepared])
             jobs = [self.solve(child, f"{node['id']}.{idx}", 0, child_scope, lineage, node["id"], why,
@@ -703,11 +790,23 @@ class Research:
                                retry=node["stop_kind"] not in ("invalid_reply", "invalid_contract"))
 
     @contextmanager
-    def delegation(self, node, scope, branches, meta=False, before_rule=False):
+    def delegation(self, node, scope, branches, meta=False, before_rule=False, tasks=None):
         capacity = self.capacity(scope, node, meta, before_rule=before_rule)
+        openings = {}
+        if self.remote:
+            if meta:
+                obstacle = node["obstacle"]
+                tasks = [(meta_target(node["goal"], obstacle), obstacle, {})]
+            openings = {child: self.opening_tokens(child, node, goal, why, meta)
+                        for child, (goal, why, _) in zip(branches, tasks, strict=True)}
+            capacity["group_opening_tokens"] = sum(openings.values())
+            if capacity["parent_tokens"] + sum(openings.values()) > self.ledger.available():
+                capacity["affordable"] = 0
         self.emit(node, "budget", "Delegation budget", branches=len(branches), **capacity)
+        if len(branches) > capacity["affordable"]:
+            raise Exhausted("Insufficient capacity for child openings and pending parent decisions")
         with scope.delegation(branches, capacity["finish"], capacity["per_child"]):
-            with self.ledger.protect(capacity["parent_tokens"]):
+            with self.ledger.protect(capacity["parent_tokens"], openings):
                 yield
 
     def next_strategy(self, node, task):
@@ -774,6 +873,7 @@ class Research:
                         node.update(answer=answer, explanation=attempt["explanation"])
                         if "reuse" in attempt:
                             node["reuse"] = attempt["reuse"]
+                            node.setdefault("assumptions", []).extend(attempt["reuse"]["assumptions"])
                             self.emit(node, "reuse", "Certificate rechecked and independently reviewed",
                                       source=node["reuse"])
                         return
