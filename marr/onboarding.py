@@ -46,6 +46,7 @@ def ask(label, flag):
 
 def configure(args, supplied):
     cfg = supplied.copy()
+    require(cfg.get("mode", "research") == "research", "Only research runs are supported")
     require(not (args.provider and args.config), "Choose --provider or --config")
     if not args.config:
         provider = args.provider or ask("Which subscription should receive this task? (codex/claude)", "--provider")
@@ -59,16 +60,14 @@ def configure(args, supplied):
         if args.plan_percent is not None:
             require("plan_budget" not in cfg, "Choose a plan budget in one place")
             cfg["plan_budget"] = {"percent": args.plan_percent}
-        if args.calls_only:
+        if args.tokens_only:
             require("plan_budget" not in cfg, "Cannot override a configured plan budget")
-            cfg["plan_budget"] = {"calls_only": True}
+            cfg["plan_budget"] = {"tokens_only": True}
         if "plan_budget" not in cfg:
             amount = ask("Maximum plan percentage points for this run? (0 blocks calls)", "--plan-percent")
             cfg["plan_budget"] = {"percent": float(amount)}
-        if "calls_only" in cfg["plan_budget"] and "max_subagents" not in limits and args.max_subagents is None:
-            limits["max_subagents"] = int(ask("Maximum CLI calls with percentage tracking off?", "--max-subagents"))
     else:
-        require(args.plan_percent is None and not args.calls_only, "Subscription flags need a plan provider")
-        if cfg.get("backend") == "chat" and "max_tokens" not in limits:
-            limits["max_tokens"] = int(ask("Maximum API tokens for this run?", "--max-tokens"))
+        require(args.plan_percent is None and not args.tokens_only, "Subscription flags need a plan provider")
+    if cfg.get("backend") in ("plan", "chat") and "max_tokens" not in limits:
+        limits["max_tokens"] = int(ask("Maximum tokens for this round?", "--max-tokens"))
     return cfg

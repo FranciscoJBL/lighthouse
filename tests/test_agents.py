@@ -10,7 +10,7 @@ import unittest
 
 from evaluation.metro import Metro, project
 from marr.config import ROLES, assign_agents, config
-from marr.engine import Research
+from marr.legacy import Research
 from marr.kernel import Invalid
 from marr.replay import replay
 from marr.study import Programs

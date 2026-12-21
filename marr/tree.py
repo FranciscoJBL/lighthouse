@@ -8,7 +8,7 @@ from pathlib import Path
 from .artifacts import MAX_FILE, MAX_RUN, relative
 from .config import Limits
 from .coordination import check_link, claims, obligation, support, target_id
-from .engine import normalized, trial_id
+from .legacy import normalized, trial_id
 from .kernel import encode, require
 from .proof import digest, proof_path
 

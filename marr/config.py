@@ -56,7 +56,12 @@ class Limits:
         return lim
 
 
-def config(raw):
+# Only these resource limits apply to problem-driven research. Scope and the
+# remaining Limits fields support the pre-1.0 archive and program protocol.
+RESOURCES = ("max_agents", "max_parallel", "max_tokens", "max_output_tokens", "verify_seconds", "request_seconds")
+
+
+def config(raw, *, problems=False):
     require(type(raw) is dict and set(raw) <= {"web", "trace", "mode", "backend", "models", "roles", "limits",
             "distinct_reviewer_model", "plan_budget", "endpoint", "key_env", "prices"}, "Invalid configuration")
     require(raw.get("trace", "full") in ("full", "metadata"), "Unknown trace level")
@@ -67,15 +72,17 @@ def config(raw):
     models = raw.get("models", ["local"] if backend == "custom" else [])
     require(type(models) is list and len(models) > 0 and all(type(m) is str and m.strip() for m in models),
             "Supply at least one model")
+    names = ("researcher", "verifier") if problems else ROLES
+    judge = "verifier" if problems else "reviewer"
     roles = raw.get("roles", {})
-    require(type(roles) is dict and set(roles) <= set(ROLES), "Unknown role")
-    roles = {r: roles.get(r, models[0]) for r in ROLES}
+    require(type(roles) is dict and set(roles) <= set(names), "Unknown role. Expected " + ", ".join(names))
+    roles = {r: roles.get(r, models[0]) for r in names}
     require(all(m in models for m in roles.values()), "Role uses a model outside the allowlist")
     distinct = raw.get("distinct_reviewer_model", False)
     require(type(distinct) is bool, "distinct_reviewer_model must be boolean")
     if distinct:
-        other_models = {m for k, m in roles.items() if k != "reviewer"}
-        require(backend != "custom" and roles["reviewer"] not in other_models,
+        other_models = {m for k, m in roles.items() if k != judge}
+        require(backend != "custom" and roles[judge] not in other_models,
                 "Reviewer requires a distinct model")
     prices = raw.get("prices", {})
     require(type(prices) is dict and set(prices) <= set(models), "Unknown model in prices")
@@ -84,6 +91,10 @@ def config(raw):
                 and all(type(n) in (int, float) and 0 <= n <= 10**9 and math.isfinite(n)
                         for n in rate.values()), "Expected nonnegative USD rates per million tokens")
     supplied = raw.get("limits", {})
+    if problems:
+        require(type(supplied) is dict and set(supplied) <= set(RESOURCES),
+                "Only resource limits apply in v1. Use " + ", ".join(RESOURCES))
+        require(backend == "custom" or "max_tokens" in supplied, "Explicit max_tokens required for remote research")
     if backend == "plan":
         require("endpoint" not in raw and "key_env" not in raw and not prices,
                 "Plan runs cannot use API settings")
@@ -91,11 +102,14 @@ def config(raw):
         require(all(re.fullmatch(r"(codex|claude)(:[a-zA-Z0-9][a-zA-Z0-9._-]{0,100})?", m)
                     for m in models), "Expected codex or claude with an optional :model")
         policy = raw.get("plan_budget")
-        require(type(policy) is dict and set(policy) in ({"percent"}, {"calls_only"}),
-                "Supply a subscription percentage or an explicit calls-only budget")
+        fallback = "tokens_only" if problems else "calls_only"
+        require(type(policy) is dict and set(policy) in ({"percent"}, {fallback}),
+                "Supply a subscription percentage or explicit " + fallback)
         if "percent" in policy:
             amount = policy["percent"]
             require(type(amount) in (int, float) and 0 <= amount <= 100, "Expected 0 to 100 percentage points")
+        elif problems:
+            require(policy["tokens_only"] is True, "Token-only mode requires explicit consent")
         else:
             require(policy["calls_only"] is True and type(supplied) is dict and "max_subagents" in supplied,
                     "Calls-only mode requires an explicit max_subagents")
@@ -106,9 +120,11 @@ def config(raw):
             require(all(":" in m for m in models), "Pin model IDs to request reviewer model separation")
     else:
         require("plan_budget" not in raw, "Plan budgets require the plan backend")
-    limits = Limits.parse(supplied)
+    limits = asdict(Limits.parse(supplied))
+    if problems:
+        limits = {k: limits[k] for k in RESOURCES}
     return {**raw, "mode": "research", "prices": prices, "backend": backend, "roles": roles, "models": models,
-            "limits": asdict(limits), "distinct_reviewer_model": distinct}
+            "limits": limits, "distinct_reviewer_model": distinct}
 
 
 class Exhausted(Exception):

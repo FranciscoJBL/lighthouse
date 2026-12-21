@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from .config import goal
 from .coordination import fingerprint, hex_id, obligation, support, target_id
-from .engine import meta_target, payload
+from .legacy import meta_target, payload
 from .kernel import encode, require
 from .validation import method
 from .proof import Compiler, Verifier, digest, proof_path, render
@@ -14,6 +14,13 @@ from .tree import check_tree, entries, findings
 def replay(source, directory):
     directory = Path(directory)
     result = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    if result["version"] == 5:
+        from .archive import inspect
+        require(result["status"] == "solved" and encode(goal(source)) == encode(result["root"]["goal"]),
+                "Incomplete result or changed problem")
+        _, certificates = inspect(result, directory)
+        return dict(status="solved", basis=result["root"]["origin"], certificates=certificates,
+                    answer=result["root"]["answer"])
     return _complete(source, directory, result)
 
 
@@ -32,6 +39,10 @@ def checked_findings(directory):
     """Recheck useful units of work without upgrading an incomplete root."""
     directory = Path(directory)
     result = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+    if result["version"] == 5:
+        from .archive import inspect
+        inspect(result, directory)
+        return result, result["findings"]
     if result["status"] in ("conditional", "verified"):
         _complete(result["root"]["goal"], directory, result)
     else:

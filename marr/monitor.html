@@ -38,17 +38,17 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;padding:2
 .card:hover,.card.selected{box-shadow:0 0 0 3px var(--tint),0 7px 16px #19394a18;border-color:var(--accent)}
 .card.selected{outline:1px solid var(--accent)}
 .state,.card,.proposal,.outlineItem{--accent:#536c7b;--tint:#edf2f6;--ring:#c4d2db}
-.verified,.known{--accent:#07815e;--tint:#e3f7ee;--ring:#8ccfb7}
+.solved,.verified,.known{--accent:#07815e;--tint:#e3f7ee;--ring:#8ccfb7}
 .test_passed{--accent:#125c78;--tint:#e4f3fa;--ring:#afd8e9}
 .test_failed{--accent:#a04419;--tint:#fff0df;--ring:#e4bb75}
 #edges .reuse{stroke:#8057aa;stroke-dasharray:5 4;stroke-width:2}
 .reuseLabel{display:block;margin:0 14px 10px;padding:4px 8px;border-radius:6px;background:#f4edff;font-size:11px;color:#714593;font-weight:650}
 .proposal .icon{color:var(--accent)}
-.running{--accent:#1b68d0;--tint:#e7f1ff;--ring:#93bdf1}
-.unverifiable{--accent:#bf3545;--tint:#ffeaee;--ring:#f097a0}
-.failed,.conditional,.exhausted,.error{--accent:#a06007;--tint:#fff2d8;--ring:#e4bb75}
+.verifying,.literature,.investigating,.running{--accent:#1b68d0;--tint:#e7f1ff;--ring:#93bdf1}
+.dead_end,.unverifiable{--accent:#bf3545;--tint:#ffeaee;--ring:#f097a0}
+.paused,.failed,.conditional,.exhausted,.error{--accent:#a06007;--tint:#fff2d8;--ring:#e4bb75}
 .state{width:fit-content;border-radius:20px;padding:4px 9px;font-size:11.5px;line-height:1.1;font-weight:650;gap:5px;color:var(--accent);background:var(--tint)}
-.state .icon{height:13px;width:13px;stroke-width:2}.state.running .icon,.running>.node .glyph{animation:pulse 1.45s ease-in-out infinite}
+.state .icon{height:13px;width:13px;stroke-width:2}.state.investigating .icon,.state.verifying .icon,.state.running .icon,.running>.node .glyph{animation:pulse 1.45s ease-in-out infinite}
 .node{display:block;width:100%;padding:13px 15px 12px;text-align:left}
 .node .code{font-weight:600;text-transform:uppercase;color:#617888;font-size:10.7px}
 .glyph{width:24px;height:24px;border-radius:7px;display:inline-grid;place-content:center;background:var(--tint);color:var(--accent)}
@@ -176,10 +176,15 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const title=s=>s.charAt(0).toUpperCase()+s.slice(1)
 const definitions={known:['Known','check'],verified:['Verified','star'],running:['In progress','dot'],unverifiable:['Unverifiable','x'],conditional:['Conditional','clock'],exhausted:['Limit reached','clock'],error:['Error','x'],failed:['Unsuccessful','clock']}
 Object.assign(definitions,{untested:['Untested','clock'],test_passed:['Test passed','check'],test_failed:['Test failed','x'],inconclusive:['Inconclusive','clock']})
+Object.assign(definitions,{solved:['Solved','star'],investigating:['Investigating','dot'],verifying:['Verifying','clock'],dead_end:['Dead end','x'],paused:['Paused','clock'],literature:['Source review','clock']})
+paths.researcher=paths.builder
+paths.verifier=paths.reviewer
 paths.certificate=paths.check
 const badge=s=>'<span class="state '+s+'">'+icon(definitions[s][1])+'<em style="font-style:normal">'+definitions[s][0]+'</em></span>'
-$('legend').innerHTML=['known','verified','running','unverifiable'].map(s=>badge(s)).join('')
+$('legend').innerHTML=['known','solved','investigating','paused','dead_end'].map(s=>badge(s)).join('')
 const colors={web:['#0f6994','#def1fa'],orchestrator:['#37677e','#e7f1f6'],hypothesizer:['#9a5815','#fff0d3'],director:['#5e50bd','#eeeafe'],planner:['#1f6ad3','#e4efff'],builder:['#06766f','#ddf5ef'],adversary:['#b54756','#fce8ec'],reviewer:['#7c49ae','#f0e7fc']}
+colors.researcher=colors.builder
+colors.verifier=colors.reviewer
 const role=s=>s.split('-')[0]
 function actor(name,full=false){
  const r=role(name),[hue,wash]=colors[r]||colors.orchestrator
@@ -241,6 +246,7 @@ function textFor(n){
 }
 function label(n){
  if(n.id==='R')return 'Main problem'
+ if(/^P\d+$/.test(n.id))return (n.kind==='formalization'?'Validation ':'Problem ')+n.id
  if(n.kind==='formalization')return 'Formalization'
  return 'Task '+n.id.split('.').filter(s=>/^\d+$/.test(s)).join('.')
 }
@@ -258,7 +264,7 @@ function group(){
  return {children,hypos}
 }
 function drawTree(){
- const key=JSON.stringify(Object.values(nodes).map(n=>[n.id,n.status,n.hypothesis,n.phase]))
+ const key=JSON.stringify(Object.values(nodes).map(n=>[n.id,n.status,n.hypothesis,n.phase,n.parents]))
  if(view==='list'){
   if(key===outlineKey)return
   outlineKey=key
@@ -305,7 +311,7 @@ function drawTree(){
   for(const child of sub){
    const tx=left+child.w/2,mid=next-24,sign=Math.sign(tx-cx)
    const curve=sign?'V'+(mid-10)+' q0 10 '+sign*10+' 10 H'+(tx-sign*10)+' q'+sign*10+' 0 '+sign*10+' 10':''
-   lines+='<path class="'+(child.n.status==='running'?'active':'')+'" d="M'+cx+' '+(y+actual)+curve+'V'+next+'"/><circle cx="'+tx+'" cy="'+next+'" r="4"/>'
+   lines+='<path class="'+(['running','investigating','verifying'].includes(child.n.status)?'active':'')+'" d="M'+cx+' '+(y+actual)+curve+'V'+next+'"/><circle cx="'+tx+'" cy="'+next+'" r="4"/>'
    place(child,left,next)
    left+=child.w+gap
   }
@@ -314,9 +320,13 @@ function drawTree(){
  graphH=graphW=0
  if(nodes.R){const root=arrange(nodes.R);graphW=root.w;place(root,0,0)}
  for(const n of Object.values(nodes)){
-  if(n.kind==='hypothesis'||n.reuse?.run!=='current')continue
-  const a=positions.get(n.reuse.node),b=positions.get(n.id)
+  if(n.kind==='hypothesis')continue
+  const sources=(n.parents||[]).slice(1)
+  if(n.reuse?.run==='current')sources.push(n.reuse.node)
+  for(const source of sources){
+  const a=positions.get(source),b=positions.get(n.id)
   if(a&&b)lines+='<path class="reuse" d="M'+a.x+' '+a.y+' C'+a.x+' '+(a.y-28)+' '+b.x+' '+(b.y-28)+' '+b.x+' '+b.y+'"/>'
+  }
  }
  document.querySelectorAll('.card').forEach(c=>{if(!active.has(c.id))c.remove()})
  if($('edges').dataset.paths!==lines){$('edges').innerHTML=lines;$('edges').dataset.paths=lines}
@@ -430,7 +440,9 @@ function inspect(){
      property('Success criterion',n.success||parent?.success)+property('Current phase',n.status==='running'?n.phase:null)+property('Dependency',n.why)+property('Falsification test',n.test)+
      evidence(n.known_solution||n.evidence)+property('Latest diagnostic',n.diagnostic)+property('Task outcome',n.reason)+property('Contract outcome',n.claims?.solution||n.outcome)+
      property('Stop reason',n.stop_kind)+property('Protocol diagnostics',n.protocol_errors)+property('Repair calls',n.repairs)+
-     property('Exploration',n.exploration)+property('Unverified candidate',n.unverified_candidate)+
+     property('Parents',n.parents?.length?n.parents:null)+property('Dependencies',n.dependencies?.length?n.dependencies:null)+
+     property('Supporting references',n.references?.length?n.references:null)+property('Decision history',n.history)+
+     property('Hypotheses',n.hypotheses?.length?n.hypotheses:null)+property('Exploration',n.exploration)+property('Unverified candidate',n.unverified_candidate)+
      property('Test timing',n.hypothesis_timing==='co_proposed'?'Exploratory · proposed with the candidate':null)+
      property('Prediction on this witness',n.claims?.hypothesis?.replaceAll('_',' '))+property('Prediction check',n.check)+
      property('Unverified assumptions',n.claims?.assumptions?.length?n.claims.assumptions:null)+
@@ -493,7 +505,7 @@ function draw(){
  $('status').innerHTML=nodes.R?badge(nodes.R.outcome==='conditional'?'conditional':nodes.R.status):''
  const tasks=Object.values(nodes)
  $('tasks').textContent=tasks.filter(n=>n.kind!=='hypothesis').length
- $('hypos').textContent=tasks.filter(n=>n.hypothesis).length
+ $('hypos').textContent=tasks.filter(n=>n.kind==='hypothesis').length
  $('calls').textContent=agents.size?agents.size+' / '+calls:calls
  $('callLabel').textContent=agents.size?'Agents / calls':'Calls'
  $('duration').textContent=(elapsed()/1000).toFixed(2)+'s'

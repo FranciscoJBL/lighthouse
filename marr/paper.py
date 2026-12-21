@@ -4,12 +4,13 @@ import json
 import re
 from pathlib import Path
 
+from .archive import links
 from .config import goal
 from .tree import check_tree, inline, outcome_text, task_index
 from .kernel import encode, require
 from .proof import digest
 from .replay import checked_findings, replay
-from .study import Programs, WITNESS_ROLES
+from .study import Programs, Researchers, WITNESS_ROLES
 
 
 def read(path):
@@ -29,6 +30,28 @@ def manuscript(directory):
     for section in ("Abstract", "Method", "Results", "Limitations", "Sources"):
         require(f"\n## {section}\n" in notes, f"Missing editorial section {section}")
     result = json.loads(read(src / "report.json"))
+    if result["version"] == 5:
+        checked_findings(src)
+        root = result["root"]
+        require(encode(goal(data)) == encode(root["goal"]), "Study question changed")
+        if result["settings"]["backend"] == "study":
+            require(Researchers(directory).fingerprints == result["settings"]["programs"], "Study programs changed")
+        path = f"problems/{directory.name}"
+        lines = [notes, "", "## Verification record", "", f'**Research · {result["status"]}**',
+                 "", inline(root["goal"]["success"]), "", inline(root.get("reason", ""))]
+        if result["status"] == "solved":
+            lines += ["", "    " + encode(root["answer"]), "", "Validation source · " + inline(root["origin"]),
+                      "", "Review the criterion and assumptions before generalizing this answer."]
+            command = f"python -m marr replay {path}/problem.json {path}/results"
+        else:
+            lines += ["", "The central question remains uncertified. Inspect the individual findings."]
+            command = f"python -m marr findings {path}/results"
+        for i, row in enumerate([*result["previous"], result], 1):
+            lines += ["", f"### Round {i}", "", usage_text(row["usage"])]
+        lines += ["", "## Task reports and artifacts", "", links(result["problems"], "results/"),
+                  "", "## Evidence and reproduction", "", "```sh", command, "```",
+                  "", "Replay checks recorded computations. Human review covers interpretation and data provenance."]
+        return "\n".join(lines) + "\n"
     if result["version"] in (3, 4):
         return record(directory, data, result, notes)
     # Legacy evidence stays intact. Only the reproduction commands use the current CLI.
@@ -206,15 +229,15 @@ def pull_request(directory, repo, revision):
     body = manuscript(directory)
     require(read(directory / "REPORT.md") == body, "Regenerate REPORT.md before requesting review")
     result = json.loads(read(directory / "results/report.json"))
-    require(result["version"] in (3, 4) and result.get("mode") == "research",
-            "A new proposal needs a research run with a hypothesis history")
+    require(result["version"] in (3, 4, 5) and result.get("mode") == "research",
+            "Use a v1 research record or a legacy study with hypothesis history")
     prefix = f"https://github.com/{repo}/blob/{revision}/problems/{directory.name}/"
     def section(name):
         return body.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0].strip()
     root = result["root"]
     status = result["status"]
     check = (f'python -m marr replay problems/{directory.name}/problem.json problems/{directory.name}/results'
-             if status in ("conditional", "verified") else f"python -m marr paper problems/{directory.name}")
+             if status in ("conditional", "verified", "solved") else f"python -m marr paper problems/{directory.name}")
     inventory = (f" · [Verified work and reviewed methods]({prefix}results/findings.json)"
                  if "findings" in result else "")
     return f"""## {inline(root['goal']['problem'])}
@@ -227,7 +250,7 @@ def pull_request(directory, repo, revision):
 
 ## Task reports and artifacts
 
-{task_index(result, prefix + "results/")}
+{links(result["problems"], prefix + "results/") if result["version"] == 5 else task_index(result, prefix + "results/")}
 
 ## Method
 

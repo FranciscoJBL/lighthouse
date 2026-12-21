@@ -1,20 +1,16 @@
 # Subscription budgets
 
-One run has one allowance. The director, hypothesis proposals, builders, repair attempts, reviewers and all branches share it. MARR starts a fresh local Codex or Claude Code process for each provider call. The host assistant reading the [workspace instructions](../.agents/skills/marr/SKILL.md) is outside this ledger.
-
-`--max-agents` limits distinct decision makers. A [combined response](protocol.md#sharing-responsibilities) can reduce the number of processes started. Each actual invocation still consumes a call and uses the ordinary token and plan checks. The agent cap cannot replace the explicit `--max-subagents` required by `--calls-only`. Fewer agents alone do not guarantee lower subscription use.
+A round needs an explicit shared token threshold. Subscription runs also require either a percentage-point allowance or explicit permission to work without percentage readings. No API fallback or automatic increase is allowed.
 
 ## First use
 
-Install the provider's official CLI and sign in there with your own plan. Keep provider extra usage disabled if you need to avoid overage charges. Review the data before sending it to a model. Run `marr` for a local example that needs neither account.
+Install and sign in with your provider's CLI. Keep extra usage disabled if you need to avoid overage charges. Review what you will send. Run `marr demo` for an offline example.
 
-Run `marr run` to enter the problem, success criterion, provider and plan allowance interactively. The first role call proposes a hypothesis and counts toward the shared budget. Blank answers cancel. Non-interactive sessions must supply missing values up front. To check admission without using a subscription, run the following.
+`marr run` prompts for missing values in an interactive terminal. In scripts pass the full configuration. This zero-authority example pauses before dispatch with exit 5.
 
 ```sh
-marr run --goal "Find a minimum cover" --success "Prove minimality" --provider codex --plan-percent 0
+marr run --goal "Find a minimum cover" --success "Prove minimality" --provider codex --plan-percent 0 --max-tokens 0
 ```
-
-A zero allowance returns `exhausted` (exit 5) with zero calls. For live work replace the example with your actual goal and authorized ceiling. A goal supplied at the prompt or with `--goal` gets a copy of the original input at `RUN/problem.json`. Replay a completed run with `marr replay RUN/problem.json RUN`. With a supplied input file use that file for replay.
 
 ### Codex
 
@@ -41,41 +37,24 @@ Each role uses [Claude Code print mode](https://code.claude.com/docs/en/cli-refe
 
 ### Choose a ceiling
 
-The following commands spend plan usage. Set the variables to amounts you have authorized. Use a trusted checkout for the sample input.
+With approved allowances, run one of the following using a new output directory. Set the shell variables to the authorized amounts.
 
 ```sh
-marr run problems/census-coverage/problem.json --provider codex --plan-percent "$POINTS" --max-subagents "$CALLS" --max-tokens "$TOKENS"
-marr run problems/metro-interchanges/problem.json --provider claude --plan-percent "$POINTS" --max-subagents "$CALLS" --max-tokens "$TOKENS"
+marr run problem.json --provider codex --plan-percent "$POINTS" --max-tokens "$TOKENS" --out runs/one
+marr run problem.json --provider claude --tokens-only --max-tokens "$TOKENS" --out runs/two
 ```
 
-If percentage readings are unavailable, you can explicitly authorize a run bounded by role calls and token accounting alone. This skips percentage checks and cannot preserve a minimum fraction of a subscription. It still requires a subscription login.
+The second option explicitly permits unknown subscription consumption. For a private plan configuration use `backend` set to `plan`, `models` such as `["codex","claude"]`, optional mappings in `roles`, `limits.max_tokens` and `plan_budget` with either `percent` or `tokens_only`. Pin model IDs with `codex:MODEL` or `claude:MODEL` when requiring model separation. See [configuration](protocol.md#configuration).
 
-```sh
-marr run problem.json --provider claude --calls-only --max-subagents "$CALLS" --max-tokens "$TOKENS"
-```
-
-For multiple providers use a private configuration file with `marr run problem.json --config FILE`. This example uses the CLIs' configured model choices. Change the zero ceiling before live work. Use `codex:MODEL_ID` or `claude:MODEL_ID` to pin model choices in the allowlist and role map. A distinct reviewer model requires explicit IDs.
-
-```json
-{
-  "backend": "plan",
-  "models": ["codex", "claude"],
-  "roles": {"reviewer": "claude"},
-  "plan_budget": {"percent": 0},
-  "limits": {"max_subagents": 12, "max_tokens": 32000},
-  "trace": "metadata"
-}
-```
-
-An explicit `{"calls_only": true}` can replace `{"percent": 0}` with a specified call cap. Plan settings reject API endpoints, API price tables and API key settings. The native clients handle sign-in. MARR refuses common API environment overrides. Check managed settings, provider billing and the selected account independently. A Gemini CLI host can use the same workflow with local programs or an authorized API endpoint. Gemini plan usage is outside this adapter.
+When tokens run out the current reply is retained. An interactive run can ask you to authorize a new round with an additional token amount and a fresh allowance under the same plan policy. Press Enter to stay paused. Otherwise use `--resume RESULTS` with a newly authorized budget. Inspect uncertain usage before continuing. Each round records previous usage separately.
 
 ## What the numbers mean
 
-- **Role invocations** have a hard shared ceiling. Each admission starts at most one CLI process for the role. A CLI may make multiple internal requests. Plan dispatch is serial so two siblings cannot race past the same observation. Separate MARR processes have separate budgets.
+- **Role invocations** share a token ledger. Each admission starts at most one CLI process for the role. A CLI may make multiple internal requests. Plan dispatch is serial so two siblings cannot race past the same observation. Separate MARR processes have separate budgets.
 - **Plan points** are the largest change from the initial reading of any tracked window per provider, added across providers. If Codex moves by 1 point on its short window and 0.2 on its weekly window, its charge is 1. A further 0.5 on Claude makes the shared charge 1.5 points. This is a conservative allocation rule across accounts with different capacities. It has no fixed conversion to money or tokens.
 - **Measurement** is account-wide and can include other sessions, delayed reporting and rounding. A reported zero change can coexist with nonzero tokens. MARR only estimates association with a task by the interval between readings. Between-call movement is included in the run total. A charge cannot be attributed exactly to an individual actor.
 - **Stopping** happens before another dispatch when a cap is reached. A call already in progress can overshoot percentage and token ceilings. Missing readings, a changed set of windows, a reset, a decreasing counter or a stale baseline stop measured work. A Claude observation older than five minutes is stale. Start a separately authorized run after a reset. Never rely on this mechanism as a provider billing cap.
-- **Tokens** come from the CLI response. Codex reports cached tokens within the input count. Claude reports cache reads and writes separately, which MARR adds to input. The default shared guard is 32,000 tokens. The engine estimates admission from serialized request bytes, framing and the output allowance. CLI instructions and internal operations can make actual counts much larger. The output allowance is an estimate for native clients. Unknown or excessive usage blocks further dispatch.
+- **Tokens** come from the CLI response. Codex reports cached tokens within the input count. Claude reports cache reads and writes separately, which MARR adds to input. Set a token threshold for every model round. The engine estimates admission from serialized request bytes, framing and the output allowance. CLI instructions and internal operations can make actual counts much larger. The output allowance is an estimate for native clients. Unknown or excessive usage blocks further dispatch.
 - **Reports** include `usage.subscription`, the role ledger, task IDs and the local HTML report. The monitor shows observed points and tokens on task cards. A missing measurement stays unknown. Direct API calls are counted separately. CLI subscription prices, extra usage, other sessions and external tool costs are outside the dollar estimate. Replay verifies the certificate and cannot independently authenticate account telemetry.
 
 ## Reading a call

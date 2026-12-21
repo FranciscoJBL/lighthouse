@@ -75,3 +75,46 @@ class Programs:
         if role == "adversary":
             require(type(reply) is dict and reply.get("probes"), "An audit needs at least one concrete challenge")
         return reply
+
+class Researchers(Programs):
+    """Local v1 programs receive the same problem and verification contexts as model roles."""
+
+    roles = ("researcher", "verifier")
+
+    def __init__(self, directory):
+        self.directory = Path(directory).resolve(strict=True)
+        self.scripts = {role: self.directory / (role + ".py") for role in self.roles}
+        self.fingerprints = {k: digest(p.read_bytes()) for k, p in self.scripts.items()}
+        require(len(set(self.fingerprints.values())) == 2, "Use distinct researcher and verifier programs")
+
+    def settings(self):
+        names = {k: p.name for k, p in self.scripts.items()}
+        return {"roles": names, "models": list(names.values()), "limits": {"max_tokens": 0}}
+
+    @staticmethod
+    def arguments(role, ctx):
+        return ctx
+
+
+class Census(Researchers):
+    """Use the published construction and exhaustive enumeration in two isolated processes."""
+
+    def __init__(self, directory):
+        self.directory = Path(directory).resolve(strict=True)
+        self.scripts = {"researcher": self.directory / "builder.py", "verifier": self.directory / "reviewer.py"}
+        self.fingerprints = {k: digest(p.read_bytes()) for k, p in self.scripts.items()}
+
+    @staticmethod
+    def arguments(role, ctx):
+        inputs = {"data": ctx["goal"]["data"]}
+        if role == "verifier":
+            inputs["answer"] = ctx["candidate"]["answer"]
+        return inputs
+
+    def ask(self, role, model, ctx):
+        result = super().ask(role, model, ctx)
+        if role == "researcher":
+            result["hypothesis"] = "Exactly one pair of regions reaches half of the national population."
+            result["test"] = "Count all qualifying pairs by independent enumeration."
+            result["check"] = "answer['qualifying_pairs'] == 1"
+        return result

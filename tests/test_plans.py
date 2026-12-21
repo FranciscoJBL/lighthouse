@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from marr.config import Exhausted, config
-from marr.engine import Research
+from marr.legacy import Research
 from marr.kernel import Invalid
 from marr.meter import Ledger
 from marr.onboarding import install_skill, resource
