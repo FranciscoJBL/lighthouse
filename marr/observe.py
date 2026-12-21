@@ -1,5 +1,6 @@
 """Run-local task state and a journal of explicit protocol traffic. No provider envelopes."""
 
+import json
 import os
 import re
 from datetime import datetime, timezone
@@ -26,6 +27,13 @@ def clean(data):
                 continue
             if SENSITIVE.search(key):
                 out[key] = "[redacted]"
+            elif key in ("explanation", "evidence") and isinstance(v, str) and v.startswith(("{", "[")):
+                # Apply the same journal filters after the candidate's JSON was packed into text.
+                try:
+                    structured = json.loads(v)
+                    out[key] = encode(clean(structured)) if encode(structured) == v else clean(v)
+                except (ValueError, RecursionError):
+                    out[key] = clean(v)
             elif key == "artifacts" and isinstance(v, list):
                 out[key] = [a.get("name") for a in v if isinstance(a, dict)]
             else:

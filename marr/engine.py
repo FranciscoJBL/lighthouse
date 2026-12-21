@@ -16,7 +16,8 @@ from .kernel import Invalid, contract, encode, require
 from .meter import Ledger
 from .plans import Plan
 from .observe import Monitor, clean
-from .protocol import candidate, compact_goal, decision_fields, tasks_for, text_field, validate_reply
+from .protocol import (candidate as read_candidate, compact_goal, decision_fields, evidence_text,
+                       tasks_for, text_field, validate_reply)
 from .evidence import Discovery, SEARCH_ROLES, assess_review
 from .proof import Compiler, Verifier, digest, proof_path
 
@@ -447,7 +448,7 @@ class Research:
 
     def preserve(self, node, reply, role):
         node.pop("requires_synthesis", None)
-        node["unverified_candidate"] = candidate(reply)
+        node["unverified_candidate"] = read_candidate(reply)
         if role != "builder":
             self.emit(node, "combined", f"{role} also handled construction",
                       agent=self.monitor.origins[node["id"]][role],
@@ -464,7 +465,9 @@ class Research:
             await self.divide(node, scope, lineage, tasks_for(reply["need"]))
             return await self.explore(node, scope, lineage, obstacle)
         if "answer" not in reply:
-            node["exploration"] = {k: reply[k] for k in ("obstacle", "evidence") if k in reply}
+            node["exploration"] = {"obstacle": reply["obstacle"]}
+            if "evidence" in reply:
+                node["exploration"]["evidence"] = evidence_text(reply)
         return "answer" in reply or "evidence" in reply
 
     async def solve(self, item, name, level, scope, ancestors, parent=None, why=None, brief=None):
@@ -732,10 +735,9 @@ class Research:
                     attempt.update(extra)
                     reply = await self.ask(node, scope, "builder", children=children, previous=previous,
                                            attempt=idx, **extra)
-                answer = reply["answer"]
-                attempt["answer"] = answer
-                attempt["explanation"] = text_field(reply, "explanation" if "explanation" in reply else "evidence")
-                node["unverified_candidate"] = {"answer": answer, "explanation": attempt["explanation"]}
+                node["unverified_candidate"] = read_candidate(reply)
+                attempt.update(node["unverified_candidate"])
+                answer = attempt["answer"]
                 proof = payload(node, answer)
                 code = self.compiler.build(copy.deepcopy(proof))
             except (BadResponse, SyntaxError, ValueError, TypeError, RecursionError) as exc:

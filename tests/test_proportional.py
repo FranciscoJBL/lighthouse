@@ -11,8 +11,8 @@ from marr.chat import BadResponse, decode_reply, instructions
 from marr.config import Scope, config
 from marr.engine import Research, meta_target
 from marr.kernel import Invalid
-from marr.observe import Monitor
-from marr.protocol import compact_goal, validate_reply
+from marr.observe import Monitor, clean
+from marr.protocol import candidate, compact_goal, decision_fields, evidence_text, validate_reply
 from marr.replay import replay
 from marr.study import Programs
 from marr.tree import check_tree
@@ -42,7 +42,12 @@ class CoverResearch(Metro):
                 return {"obstacle": f"The incidence bounds {bounds} leave a gap to {sizes}."}
             return {"contract": self.source["contract"]}
         if role == "builder" and not ctx["children"]:
-            return self.programs.ask(role, model, dict(ctx, contract=self.source["contract"]))
+            cover = self.programs.ask(role, model, dict(ctx, contract=self.source["contract"]))
+            if self.policy == "structured":
+                cover["evidence"] = {"method": cover.pop("explanation"),
+                                     "source": (DIRECTORY / "builder.py").read_text(encoding="utf-8"),
+                                     "requirements": ctx["goal"]["data"]["requirements"]}
+            return cover
         reply = super().ask(role, model, ctx)
         if role != "hypothesizer" or self.policy == "projection":
             return reply
@@ -52,7 +57,12 @@ class CoverResearch(Metro):
                 return dict(reply, need=tasks)
         if ctx.get("can_answer"):
             cover = self.ask("builder", model, dict(ctx, children=[], previous=None))
-            reply.update(answer=cover["answer"], evidence=cover["explanation"])
+            reply.update(answer=cover["answer"], evidence=cover.get("explanation", cover.get("evidence")))
+        if self.policy == "structured" and ctx.get("also") == "director":
+            # A standard Python type test is outside the restricted expression language.
+            rule = self.source["contract"]
+            reply["director"] = {"contract": dict(rule, predicate="isinstance(answer, list) and (" +
+                                                  rule["predicate"] + ")")}
         if self.policy == "notes":
             # Forward the computed explanation, restricting recipients when the protocol objects.
             recipients = ("director", "planner", "builder", "reviewer")
@@ -188,6 +198,49 @@ class ProportionalResearch(unittest.TestCase):
         capped, requests, _ = self.execute(TARGET, "expression", max_subagents=1)
         self.assertEqual(capped["status"], "exhausted")
         self.assertEqual(capped["usage"]["repairs"], 0)
+
+    def test_structured_evidence_survives_direct_review_and_contract_repair(self):
+        source = (DIRECTORY / "builder.py").read_text(encoding="utf-8")
+        for problem, state in ((SOURCE, "verified"), (TARGET, "conditional")):
+            with self.subTest(state=state):
+                result, requests, _ = self.execute(problem, "structured", max_depth=0)
+                self.assertEqual(result["status"], state, result["root"]["reason"])
+                self.assertEqual(result["usage"]["repairs"], int(state == "conditional"))
+                self.assertEqual(sum(r["phase"] == "hypothesizer" for r in requests), 1)
+                explanation = result["root"]["explanation"]
+                self.assertEqual(json.loads(explanation)["source"], source)
+                self.assertEqual(requests[-1]["body"]["explanation"], explanation)
+                if state == "conditional":
+                    self.assertEqual(requests[1]["phase"], "director")
+                    self.assertIn("isinstance", requests[1]["body"]["repair"]["reason"])
+                    self.assertEqual(requests[1]["body"]["candidate"]["explanation"], explanation)
+        stopped, _, _ = self.execute(TARGET, "structured", max_repairs=0)
+        root = stopped["root"]
+        self.assertEqual(root["stop_kind"], "invalid_contract")
+        self.assertNotIn("answer", root)
+        self.assertEqual(json.loads(root["unverified_candidate"]["explanation"])["source"], source)
+
+    def test_structured_evidence_is_bounded_and_text_fields_remain_strict(self):
+        rows = SOURCE["data"]["edges"]
+        self.assertEqual(json.loads(evidence_text({"evidence": rows})), rows)
+        record = candidate({"answer": rows, "evidence": {"rows": rows, "token": "private"}})
+        journal = json.loads(clean(record)["explanation"])
+        self.assertEqual(journal, {"rows": rows, "token": "[redacted]"})
+        self.assertEqual(len(evidence_text({"evidence": ["x" * 11996]})), 12000)
+        for value, message in ((None, "Received null"), (True, "Received boolean"),
+                               (0, "Received number"), (" ", "Empty evidence"), ({}, "Empty evidence"),
+                               ([], "Empty evidence"), (["x" * 11997], "12001 JSON characters")):
+            with self.subTest(value=type(value)), self.assertRaisesRegex(Invalid, message):
+                evidence_text({"evidence": value})
+        with self.assertRaisesRegex(Invalid, "Missing evidence"):
+            candidate({"answer": rows})
+        with self.assertRaisesRegex(Invalid, "explanation to be a string. Received object"):
+            candidate({"answer": rows, "explanation": SOURCE["data"]})
+        validate_reply("builder", {"phase": "explore", "level": 0},
+                       {"obstacle": TARGET["success"], "evidence": rows})
+        rule = dict(BOUND, predicate="type(answer) is list and len(answer) <= 2**len(data['lines'])")
+        with self.assertRaisesRegex(Invalid, "type.*islist.*Powers"):
+            decision_fields({"contract": rule}, 0)
 
     def test_formalization_can_recurse_and_recover_the_original_candidate(self):
         pending, _, _ = self.execute(TARGET, "calibration", max_depth=0, max_retries=0, max_hypotheses=1)
