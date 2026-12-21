@@ -4,8 +4,8 @@ import json
 import unittest
 
 from marr.chat import BadResponse, decode_reply
-from marr.decisions import guidance, parse_candidate, proof
-from marr.kernel import Invalid, encode
+from marr.decisions import check_spec, guidance, parse_candidate, proof
+from marr.kernel import FUNCS, Invalid, encode
 from marr.proof import digest
 
 
@@ -30,6 +30,20 @@ class Decisions(unittest.TestCase):
         self.assertIn("calibration", guidance("researcher", {"level": 1}))
         self.assertNotIn("consensus_excerpt", guidance("verifier", {"phase": "validation"}))
         self.assertIn("consensus_excerpt", guidance("verifier", {"phase": "literature"}))
+
+    def test_first_method_has_the_kernel_vocabulary_and_failure_criterion(self):
+        first = guidance("researcher", {})
+        for word in (*FUNCS, "No **", "relevant failure"):
+            self.assertIn(word, first)
+        spec = dict(kind="python", format="Squared length", predicate="answer == data['n'] * data['n']")
+        self.assertNotIn("isint", guidance("researcher", {"contract": spec}))
+        self.assertIn("invalid_method", guidance("verifier", {"contract": spec}))
+        for expr, hint in [("isinstance(answer, int)", "isinstance"),
+                           ("answer == data['n'] ** 2", "multiplication"),
+                           ("answer == max(1,2)", "one positional")]:
+            with self.subTest(expr=expr), self.assertRaisesRegex(Invalid, hint):
+                check_spec(dict(spec, predicate=expr), 0)
+        self.assertIs(check_spec(spec, 0), spec)
 
     def test_evidence_objects_survive_transport(self):
         for evidence in ("2 × 9137", [2, 9137], {"factor": 2, "quotient": 9137}):

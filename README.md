@@ -56,6 +56,8 @@ For a chat endpoint, adapt [config/chat.json](config/chat.json) privately and us
 
 ## Read a result
 
+Researchers see the restricted predicate syntax when proposing a method. A failed check can be repaired without regenerating the candidate. MARR delivers relevant evidence within the available budget and keeps larger material readable by reference. See [evidence delivery](docs/protocol.md#correction-and-retrieval) and [what a certificate proves](docs/validation.md#choosing-the-scope-of-a-check).
+
 Use `marr watch runs/first` before or during a run for a private live view. Open a card to inspect evidence, decisions, hypotheses and messages. Shared problems have multiple incoming links. Each problem has one report and its own attachments.
 
 | Result | Meaning | Exit |

@@ -23,9 +23,30 @@ Findings include completed witnesses and reviewed method problems across the gra
 
 ## Executable methods
 
-Every contract has a `kind` and a nonempty `format`. A level-zero `python` contract also has a restricted boolean `predicate` on `data` and `answer`. Authors can request the grammar with `{"read":"formats"}`. Higher levels use `calibration` contracts containing 2 to 24 cases with `data`, `answer` and boolean `expected`. Both outcomes must occur. Nested calibration can test methods as answers.
+Every contract has a `kind` and a nonempty `format`. A level-zero `python` contract also has a restricted boolean `predicate` on `data` and `answer`. The author sees a compact grammar when proposing a new method. Detailed limits, adapters and witness types are available through `{"read":"formats"}`. For instance, write `isint(answer) and answer * answer == data['area']` to test an integer square root of an exact square. The predicate language has `isint` and multiplication. It excludes `isinstance` and exponentiation. Higher levels use `calibration` contracts containing 2 to 24 cases with `data`, `answer` and boolean `expected`. Both outcomes must occur. Nested calibration can test methods as answers.
 
 For a compact answer with a separate witness use `claim`. MARR passes the checker a bounded object containing `value`, `evidence` and `refs`. See the [factor example](protocol.md#researcher). Large files can support independent review by reference. A predicate that checks only a reference cannot establish the contents of that file. The frozen certificate format admits levels 0 through 12, with separate syntax, payload and computation bounds. Ordinary problem nesting is independent of these limits.
+
+### Choosing the scope of a check
+
+Ask which relevant failure could pass. For a minimum, a feasible route excludes impossibility but still allows a longer route. A matching lower bound rules out a shorter route. An arithmetic comparison with the proposed number alone explains neither. A fixed instance can have a sound proof without accepting altered inputs. A syntactic requirement to mention `data` would miss that distinction.
+
+If the answer is sound but its test is inadequate, reject with `invalid_method` and explain the gap. Repair the contract directly or investigate validation as a dependency. MARR enforces execution and separate review. The verifier still judges mathematical relevance. A passing execution cannot settle that judgment.
+
+### Sizing the evidence
+
+The [delivery window](protocol.md#correction-and-retrieval) governs communication. The 16 KiB default can carry a modest source file in one decision while keeping large collections out of routine prompts. Tune it for the model and allowance. These are separate boundaries.
+
+| Boundary | Scope | When it is reached |
+| --- | --- | --- |
+| Working window or admission headroom | Supporting bytes in the current decision | Keep the reference and fetch a range if needed. |
+| Agent reply | 512000 encoded JSON bytes | Split supporting files across decisions and reuse their IDs. |
+| Trusted interpreter | 16384 characters per witness string, 8192 predicate characters, 1200 syntax nodes, 300000 evaluation steps | Supply a compact witness or investigate a different proof. |
+| Contract and certificate | 160000 and 512000 encoded bytes respectively | Keep the material needed for executable checks in the certificate and preserve supplementary material by reference. |
+
+A 100 KiB trace may be valuable for review. Keep it as an artifact and pass a small witness to the predicate. A digest identifies a file. The predicate can establish facts about its contents only through actual checked data.
+
+### Finite directed graphs
 
 The graph method is `{"kind":"shortest_path","format":"Route and integer lower bound"}`. Its scope is a finite directed graph with nonnegative integer weights.
 

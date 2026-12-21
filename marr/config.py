@@ -27,10 +27,12 @@ class Limits:
     max_tokens: int = 32000
     max_output_tokens: int = 1024
     max_agents: int = 6
+    evidence_bytes: int = 16 * 1024
 
     @classmethod
     def parse(cls, raw):
         ranges = {
+            "evidence_bytes": (1, 512000),
             "max_parallel": (1, 64), "verify_seconds": (1, 120), "request_seconds": (1, 1800),
             "max_tokens": (0, 10**9), "max_output_tokens": (1, 10**6), "max_agents": (0, 10000),
         }
